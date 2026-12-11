@@ -167,6 +167,9 @@ interface MirsadDao {
     @Query("SELECT * FROM trade_records WHERE status = 'OPEN' ORDER BY openedAtEpochMs DESC")
     suspend fun getOpenTradeRecords(): List<TradeRecordEntity>
 
+    @Query("UPDATE trade_records SET exitPriceText = :exitPrice, closedAtEpochMs = :closedAt, status = 'CLOSED', updatedAtEpochMs = :closedAt WHERE id = :id AND status = 'OPEN'")
+    suspend fun closeTradeRecord(id: String, exitPrice: String, closedAt: Long): Int
+
     @Query("SELECT * FROM market_candles WHERE symbol = :symbol AND interval = :interval ORDER BY openTimeEpochMs DESC LIMIT :limit")
     suspend fun getRecentCandles(symbol: String, interval: String, limit: Int): List<MarketCandleEntity>
 
