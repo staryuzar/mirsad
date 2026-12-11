@@ -169,10 +169,10 @@ data class ExternalEvidenceEntity(
     val sourceEndpoint: String,
     val qualityStatus: String,
     val rawPayloadJson: String,
-    val articleUrl: String?,
-    val publisher: String?,
-    val publishedAtEpochMs: Long?,
-    val storyFingerprint: String?
+    val articleUrl: String? = null,
+    val publisher: String? = null,
+    val publishedAtEpochMs: Long? = null,
+    val storyFingerprint: String? = null
 )
 
 @Dao
@@ -253,7 +253,7 @@ interface MirsadDao {
         TradeRecordEntity::class,
         ExternalEvidenceEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class MirsadDatabase : RoomDatabase() {
