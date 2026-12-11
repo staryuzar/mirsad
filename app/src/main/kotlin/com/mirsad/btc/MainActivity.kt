@@ -414,6 +414,11 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                                                 " شمعة محفوظة"
                                         }
                                     }
+                                    e2SpotQualitySummary = withContext(Dispatchers.IO) {
+                                        listOf("1m", "5m", "15m", "1h").map { frame ->
+                                            formatE2Quality(repository.e2CandleQuality("BTCUSDT", frame))
+                                        }
+                                    }
                                     val oneMinute = withContext(Dispatchers.IO) {
                                         Pair(
                                             repository.recentMarketCandles("BTCUSDT", "1m", 300),
