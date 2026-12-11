@@ -552,7 +552,7 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
 private fun e1EvidenceLabel(item: ExternalEvidenceEntity): String = when (item.category) {
     "FUNDING_RATE" -> "Funding rate: ${item.valueText}" +
         (item.secondaryValueText?.let { " • mark price: $it" } ?: "")
-    "OPEN_INTEREST" -> "Open interest: ${item.valueText} BTC"
+    "OPEN_INTEREST" -> "Open interest: ${item.valueText}"
     "MARK_PRICE" -> "Mark price: ${item.valueText} USDT"
     "INDEX_PRICE" -> "Index price: ${item.valueText} USDT"
     "MARK_INDEX_PREMIUM" -> "Mark/index premium: ${item.valueText}"
