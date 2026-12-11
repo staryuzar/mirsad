@@ -74,8 +74,9 @@ class MirsadRepository(
     suspend fun recentMarketCandles(
         symbol: String,
         interval: String,
-        limit: Int = DEFAULT_CANDLE_LIMIT
-    ) = dao.getRecentCandles(symbol, interval, limit.coerceIn(1, MAX_CANDLE_LIMIT))
+        limit: Int = DEFAULT_CANDLE_LIMIT,
+        sourceId: String = BINANCE_SPOT_SOURCE_ID
+    ) = dao.getRecentCandles(symbol, interval, sourceId, limit.coerceIn(1, MAX_CANDLE_LIMIT))
 
     suspend fun saveMarketSourceStatus(status: MarketSourceStatusEntity) =
         dao.upsertSourceStatus(status)
@@ -160,6 +161,7 @@ class MirsadRepository(
         dao.getRecentEvents(limit.coerceAtLeast(1))
 
     private companion object {
+        const val BINANCE_SPOT_SOURCE_ID = "BINANCE_SPOT_PUBLIC"
         const val BINANCE_SPOT_SOURCE_ID = "BINANCE_SPOT_PUBLIC"
         const val DEFAULT_HISTORY_LIMIT = 50
         const val DEFAULT_CANDLE_LIMIT = 300
