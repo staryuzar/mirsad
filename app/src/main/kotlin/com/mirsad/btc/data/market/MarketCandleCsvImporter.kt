@@ -17,7 +17,7 @@ object MarketCandleCsvImporter {
     fun parse(csv: String, receivedAtEpochMs: Long = System.currentTimeMillis()): CandleCsvImportResult {
         val lines = csv.lineSequence().filter { it.isNotBlank() }.toList()
         if (lines.size < 2) return CandleCsvImportResult(emptyList(), listOf("الملف لا يحتوي على صفوف بيانات."))
-        val headers = parseRow(lines.first()).map { it.trim().lowercase() }
+        val headers = parseRow(lines.first()).map { it.trim().removePrefix("\uFEFF").lowercase() }
         val missing = requiredHeaders.filter { it !in headers }
         if (missing.isNotEmpty()) {
             return CandleCsvImportResult(emptyList(), listOf("أعمدة مطلوبة غير موجودة: " + missing.joinToString(", ")))
@@ -25,6 +25,7 @@ object MarketCandleCsvImporter {
         val positions = requiredHeaders.associateWith { headers.indexOf(it) }
         val candles = mutableListOf<MarketCandleEntity>()
         val rejected = mutableListOf<String>()
+        val seenKeys = mutableSetOf<String>()
 
         for ((lineIndex, line) in lines.drop(1).withIndex()) {
             try {
@@ -50,6 +51,8 @@ object MarketCandleCsvImporter {
                 if (interval !in SUPPORTED_INTERVALS) throw IllegalArgumentException("الإطار الزمني غير مدعوم")
                 if (openTime <= 0L || closeTime < openTime) throw IllegalArgumentException("الطابع الزمني غير صالح")
                 if (!validOhlcv(open, high, low, close, volume)) throw IllegalArgumentException("قيم OHLCV غير متسقة")
+                val key = "$symbol|$interval|$openTime"
+                if (!seenKeys.add(key)) throw IllegalArgumentException("مفتاح الشمعة مكرر داخل الملف")
                 candles += MarketCandleEntity(
                     symbol = symbol,
                     interval = interval,
@@ -71,7 +74,7 @@ object MarketCandleCsvImporter {
             }
         }
         return CandleCsvImportResult(
-            candles.distinctBy { Triple(it.symbol, it.interval, it.openTimeEpochMs) },
+            candles,
             rejected
         )
     }
@@ -84,7 +87,7 @@ object MarketCandleCsvImporter {
         val l = low.toBigDecimal()
         val c = close.toBigDecimal()
         val v = volume.toBigDecimal()
-        o > BigDecimal.ZERO && h >= o && h >= c && l > BigDecimal.ZERO &&
+        o > BigDecimal.ZERO && h >= o && h >= c && h >= l && l > BigDecimal.ZERO &&
             l <= o && l <= c && v >= BigDecimal.ZERO
     } catch (_: Exception) {
         false
