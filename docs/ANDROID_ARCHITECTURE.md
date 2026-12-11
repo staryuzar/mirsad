@@ -26,14 +26,14 @@ MirsadDatabase.kt يتضمن:
 - market_candles وmarket_source_status.
 - trade_records.
 - external_evidence لأدلة E1 الخام مع المصدر والمنصة والوحدة ووقت المصدر ووقت الاستلام والحمولة الخام.
-- ترحيلات Room صريحة من الإصدارات 1 إلى 4؛ لا تستخدم destructive migration.
+- ترحيلات Room صريحة من الإصدارات 1 إلى 5؛ لا تستخدم destructive migration.
 
 ## مصادر البيانات الحالية
 - Binance Spot Public: شموع BTCUSDT على 1m و5m و15m و1h، وتُحفظ محلياً. هذه أسعار Spot وليست سعر CFD أو التنفيذ لدى Headway.
-- E1: Binance USD-M Futures لجمع funding history وopen interest وmark/index premium، وAlternative.me لمؤشر Fear & Greed اليومي.
+- E1: Binance USD-M Futures وBybit Linear لجمع funding وopen interest وmark/index premium، وAlternative.me لمؤشر Fear & Greed اليومي، وCoinDesk/Cointelegraph لعناوين RSS.
 - Binance USD-M Futures يمثل منصة/venue واحدة فقط، ولا يمثل كامل سوق المشتقات.
 - تُحفظ الحمولات الخام مع وحداتها وأوقاتها، وتعرض الواجهة المصدر بوضوح.
-- لا توجد بعد مصادر أخبار أو منصة مشتقات ثانية؛ لا يزعم التطبيق اكتمال تغطية E1.
+- توجد الآن عناوين RSS من ناشرين اثنين ومنصتا مشتقات؛ لا يوجد بعد تصنيف آلي للأخبار أو تغطية مشتقات ثالثة، ولا يزعم التطبيق اكتمال E1.
 
 ## سلامة القرار
 - BUY وSELL وNEUTRAL وABSTENTION وUNALLOCATED حالات منفصلة.
