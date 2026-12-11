@@ -168,7 +168,11 @@ data class ExternalEvidenceEntity(
     val receivedAtEpochMs: Long,
     val sourceEndpoint: String,
     val qualityStatus: String,
-    val rawPayloadJson: String
+    val rawPayloadJson: String,
+    val articleUrl: String?,
+    val publisher: String?,
+    val publishedAtEpochMs: Long?,
+    val storyFingerprint: String?
 )
 
 @Dao
@@ -193,6 +197,9 @@ interface MirsadDao {
 
     @Query("SELECT * FROM external_evidence ORDER BY receivedAtEpochMs DESC LIMIT :limit")
     suspend fun getRecentExternalEvidence(limit: Int): List<ExternalEvidenceEntity>
+
+    @Query("SELECT * FROM external_evidence WHERE category = 'NEWS_HEADLINE' ORDER BY publishedAtEpochMs DESC LIMIT :limit")
+    suspend fun getRecentNewsEvidence(limit: Int): List<ExternalEvidenceEntity>
 
     @Query("UPDATE trade_records SET exitPriceText = :exitPrice, closedAtEpochMs = :closedAt, status = 'CLOSED', updatedAtEpochMs = :closedAt WHERE id = :id AND status = 'OPEN'")
     suspend fun closeTradeRecord(id: String, exitPrice: String, closedAt: Long): Int
@@ -253,6 +260,19 @@ abstract class MirsadDatabase : RoomDatabase() {
     abstract fun mirsadDao(): MirsadDao
 
     companion object {
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE external_evidence ADD COLUMN articleUrl TEXT")
+                database.execSQL("ALTER TABLE external_evidence ADD COLUMN publisher TEXT")
+                database.execSQL("ALTER TABLE external_evidence ADD COLUMN publishedAtEpochMs INTEGER")
+                database.execSQL("ALTER TABLE external_evidence ADD COLUMN storyFingerprint TEXT")
+                database.execSQL("""
+                    CREATE INDEX IF NOT EXISTS index_external_evidence_storyFingerprint
+                    ON external_evidence(storyFingerprint)
+                """.trimIndent())
+            }
+        }
+
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("""
