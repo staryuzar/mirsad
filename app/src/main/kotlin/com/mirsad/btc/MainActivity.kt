@@ -85,6 +85,7 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
     var lastSuccessText by remember { mutableStateOf("لا يوجد تحديث ناجح محفوظ.") }
     var newestCandleText by remember { mutableStateOf("لا توجد شموع محفوظة.") }
     var timeframeSummary by remember { mutableStateOf(listOf<String>()) }
+    var importedTimeframeSummary by remember { mutableStateOf(listOf<String>()) }
     var e1Loading by remember { mutableStateOf(false) }
     var e1Message by remember { mutableStateOf("لم تُجمع أدلة E1 بعد.") }
     var e1Evidence by remember { mutableStateOf(listOf<ExternalEvidenceEntity>()) }
@@ -117,6 +118,12 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                         listOf("1m", "5m", "15m", "1h").map { frame ->
                             "$frame: " + repository.recentMarketCandles("BTCUSDT", frame, 300).size +
                                 " شمعة محفوظة"
+                        }
+                    }
+                    importedTimeframeSummary = withContext(Dispatchers.IO) {
+                        listOf("1m", "5m", "15m", "1h").map { frame ->
+                            "$frame: " + repository.recentMarketCandles("BTCUSDT", frame, 300, "USER_CSV_IMPORT").size +
+                                " شمعة مستوردة"
                         }
                     }
                     val oneMinute = withContext(Dispatchers.IO) {
@@ -152,6 +159,12 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
             timeframeSummary = withContext(Dispatchers.IO) {
                 listOf("1m", "5m", "15m", "1h").map { frame ->
                     "$frame: " + repository.recentMarketCandles("BTCUSDT", frame, 300).size + " شمعة محفوظة"
+                }
+            }
+            importedTimeframeSummary = withContext(Dispatchers.IO) {
+                listOf("1m", "5m", "15m", "1h").map { frame ->
+                    "$frame: " + repository.recentMarketCandles("BTCUSDT", frame, 300, "USER_CSV_IMPORT").size +
+                        " شمعة مستوردة"
                 }
             }
             val trades = withContext(Dispatchers.IO) {
@@ -301,6 +314,8 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                     Text("عدد شموع الدقيقة: $candleCount")
                     Text("تغطية الأطر الزمنية:")
                     timeframeSummary.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    Text("شموع ملف المستخدم (مصدر منفصل):")
+                    importedTimeframeSummary.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                     Text(newestCandleText, style = MaterialTheme.typography.bodySmall)
                     Text(lastSuccessText, style = MaterialTheme.typography.bodySmall)
                     Text(marketMessage, style = MaterialTheme.typography.bodySmall)
