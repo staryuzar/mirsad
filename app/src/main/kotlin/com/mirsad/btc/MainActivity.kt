@@ -43,6 +43,7 @@ import com.mirsad.btc.data.market.MarketFetchResult
 import com.mirsad.btc.data.local.TradeRecordEntity
 import com.mirsad.btc.data.local.ExternalEvidenceEntity
 import com.mirsad.btc.data.market.E1MarketIntelligenceSource
+import com.mirsad.btc.engine.E2CandleQualityReport
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -86,6 +87,8 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
     var newestCandleText by remember { mutableStateOf("لا توجد شموع محفوظة.") }
     var timeframeSummary by remember { mutableStateOf(listOf<String>()) }
     var importedTimeframeSummary by remember { mutableStateOf(listOf<String>()) }
+    var e2SpotQualitySummary by remember { mutableStateOf(listOf<String>()) }
+    var e2ImportedQualitySummary by remember { mutableStateOf(listOf<String>()) }
     var e1Loading by remember { mutableStateOf(false) }
     var e1Message by remember { mutableStateOf("لم تُجمع أدلة E1 بعد.") }
     var e1Evidence by remember { mutableStateOf(listOf<ExternalEvidenceEntity>()) }
@@ -124,6 +127,11 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                         listOf("1m", "5m", "15m", "1h").map { frame ->
                             "$frame: " + repository.recentMarketCandles("BTCUSDT", frame, 300, "USER_CSV_IMPORT").size +
                                 " شمعة مستوردة"
+                        }
+                    }
+                    e2ImportedQualitySummary = withContext(Dispatchers.IO) {
+                        listOf("1m", "5m", "15m", "1h").map { frame ->
+                            formatE2Quality(repository.e2CandleQuality("BTCUSDT", frame, "USER_CSV_IMPORT"))
                         }
                     }
                     val oneMinute = withContext(Dispatchers.IO) {
@@ -165,6 +173,16 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                 listOf("1m", "5m", "15m", "1h").map { frame ->
                     "$frame: " + repository.recentMarketCandles("BTCUSDT", frame, 300, "USER_CSV_IMPORT").size +
                         " شمعة مستوردة"
+                }
+            }
+            e2SpotQualitySummary = withContext(Dispatchers.IO) {
+                listOf("1m", "5m", "15m", "1h").map { frame ->
+                    formatE2Quality(repository.e2CandleQuality("BTCUSDT", frame))
+                }
+            }
+            e2ImportedQualitySummary = withContext(Dispatchers.IO) {
+                listOf("1m", "5m", "15m", "1h").map { frame ->
+                    formatE2Quality(repository.e2CandleQuality("BTCUSDT", frame, "USER_CSV_IMPORT"))
                 }
             }
             val trades = withContext(Dispatchers.IO) {
@@ -316,6 +334,9 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                     timeframeSummary.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                     Text("شموع ملف المستخدم (مصدر منفصل):")
                     importedTimeframeSummary.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    Text("E2 — جودة مدخلات الشموع (تشخيص فقط، لا تصويت):", fontWeight = FontWeight.SemiBold)
+                    e2SpotQualitySummary.forEach { Text("Spot • " + it, style = MaterialTheme.typography.bodySmall) }
+                    e2ImportedQualitySummary.forEach { Text("CSV • " + it, style = MaterialTheme.typography.bodySmall) }
                     Text(newestCandleText, style = MaterialTheme.typography.bodySmall)
                     Text(lastSuccessText, style = MaterialTheme.typography.bodySmall)
                     Text(marketMessage, style = MaterialTheme.typography.bodySmall)
@@ -649,6 +670,13 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+private fun formatE2Quality(report: E2CandleQualityReport): String {
+    val age = report.ageSinceLatestCloseMs?.let { (it / 1000L).toString() + "s" } ?: "غير متاح"
+    return "${report.interval}: ${report.candleCount} شمعة، مغلقة ${report.closedCount}، مفتوحة ${report.openCount}، " +
+        "فجوات ${report.gapCount}، OHLC غير صالح ${report.invalidOhlcCount}، حجم غير صالح ${report.invalidVolumeCount}، " +
+        "عمر آخر إغلاق ${age}"
 }
 
 private fun e1EvidenceLabel(item: ExternalEvidenceEntity): String = when (item.category) {
