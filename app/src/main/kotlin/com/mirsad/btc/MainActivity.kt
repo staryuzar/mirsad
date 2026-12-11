@@ -36,6 +36,9 @@ import com.mirsad.btc.data.market.MarketFetchResult
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private data class EngineCard(val id: String, val title: String, val purpose: String)
 private val engines = listOf(
@@ -68,13 +71,30 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
     var marketLoading by remember { mutableStateOf(false) }
     var marketMessage by remember { mutableStateOf("لم يتم جلب بيانات السوق بعد.") }
     var latestPrice by remember { mutableStateOf<String?>(null) }
+    var candleCount by remember { mutableStateOf(0) }
+    var lastSuccessText by remember { mutableStateOf("لا يوجد تحديث ناجح محفوظ.") }
+    var newestCandleText by remember { mutableStateOf("لا توجد شموع محفوظة.") }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(repository) {
         try {
-            storedCycleCount = withContext(Dispatchers.IO) {
-                repository.recentCycles(limit = 50).size
+            val snapshot = withContext(Dispatchers.IO) {
+                Triple(
+                    repository.recentCycles(limit = 50).size,
+                    repository.recentMarketCandles("BTCUSDT", "1m", 300),
+                    repository.marketSourceStatus(marketDataSource.sourceId)
+                )
             }
+            storedCycleCount = snapshot.first
+            candleCount = snapshot.second.size
+            latestPrice = snapshot.second.firstOrNull()?.close
+            newestCandleText = snapshot.second.firstOrNull()?.let {
+                "آخر شمعة محفوظة: " + (if (it.isClosed) "مغلقة" else "مفتوحة") +
+                    " • " + formatTimestamp(it.openTimeEpochMs)
+            } ?: "لا توجد شموع محفوظة."
+            lastSuccessText = snapshot.third?.lastSuccessAtEpochMs?.let {
+                "آخر نجاح محفوظ: " + formatTimestamp(it) + " • الحالة: " + snapshot.third.status
+            } ?: "لا يوجد تحديث ناجح محفوظ."
         } catch (_: Exception) {
             storageReadFailed = true
         }
@@ -116,7 +136,10 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                     Text("بيانات BTC العامة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text("المصدر: Binance Spot Public • BTCUSDT • إطار 1m",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(latestPrice?.let { "قيمة close لآخر شمعة مستلمة: $it USDT" } ?: "لا يوجد سعر محفوظ في هذه الجلسة.")
+                    Text(latestPrice?.let { "قيمة close لآخر شمعة محفوظة: $it USDT" } ?: "لا يوجد سعر محفوظ.")
+                    Text("عدد الشموع المحلية: $candleCount")
+                    Text(newestCandleText, style = MaterialTheme.typography.bodySmall)
+                    Text(lastSuccessText, style = MaterialTheme.typography.bodySmall)
                     Text(marketMessage, style = MaterialTheme.typography.bodySmall)
                     Button(
                         enabled = !marketLoading,
@@ -127,11 +150,32 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                                 try {
                                     when (val result = repository.refreshMarketCandles(marketDataSource)) {
                                         is MarketFetchResult.Success -> {
+                                            val saved = withContext(Dispatchers.IO) {
+                                                Pair(
+                                                    repository.recentMarketCandles("BTCUSDT", "1m", 300),
+                                                    repository.marketSourceStatus(marketDataSource.sourceId)
+                                                )
+                                            }
+                                            candleCount = saved.first.size
+                                            latestPrice = saved.first.firstOrNull()?.close
+                                            newestCandleText = saved.first.firstOrNull()?.let {
+                                                "آخر شمعة محفوظة: " + (if (it.isClosed) "مغلقة" else "مفتوحة") +
+                                                    " • " + formatTimestamp(it.openTimeEpochMs)
+                                            } ?: "لا توجد شموع محفوظة."
+                                            lastSuccessText = saved.second?.lastSuccessAtEpochMs?.let {
+                                                "آخر نجاح محفوظ: " + formatTimestamp(it) + " • الحالة: " + saved.second.status
+                                            } ?: "لا يوجد تحديث ناجح محفوظ."
                                             val newest = result.candles.maxByOrNull { it.openTimeEpochMs }
-                                            latestPrice = newest?.close
-                                            marketMessage = "تم استلام ${result.candles.size} شمعة. الشمعة الأحدث ${if (newest?.isClosed == true) "مغلقة" else "مفتوحة"}."
+                                            marketMessage = "تم استلام ${result.candles.size} شمعة وحفظها محلياً. " +
+                                                (if (newest?.isClosed == true) "الشمعة الأحدث مغلقة." else "الشمعة الأحدث مفتوحة أو غير مؤكدة الإغلاق.")
                                         }
                                         is MarketFetchResult.Failure -> {
+                                            val status = withContext(Dispatchers.IO) {
+                                                repository.marketSourceStatus(marketDataSource.sourceId)
+                                            }
+                                            lastSuccessText = status?.lastSuccessAtEpochMs?.let {
+                                                "آخر نجاح محفوظ: " + formatTimestamp(it) + " • الحالة الحالية: " + status.status
+                                            } ?: "لا يوجد تحديث ناجح محفوظ."
                                             marketMessage = "تعذر التحديث: ${result.category} — ${result.detail}"
                                         }
                                     }
@@ -186,6 +230,9 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
         }
     }
 }
+
+private fun formatTimestamp(epochMs: Long): String =
+    SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(epochMs))
 
 @Composable
 private fun StatusRow(label: String, value: String) {
