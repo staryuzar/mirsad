@@ -35,6 +35,8 @@ import com.mirsad.btc.data.repository.MirsadRepository
 import com.mirsad.btc.data.market.MarketDataSource
 import com.mirsad.btc.data.market.MarketFetchResult
 import com.mirsad.btc.data.local.TradeRecordEntity
+import com.mirsad.btc.data.local.ExternalEvidenceEntity
+import com.mirsad.btc.data.market.E1MarketIntelligenceSource
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -60,7 +62,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    MirsadDashboard(repository, (application as MirsadApplication).marketDataSource)
+                    MirsadDashboard(repository, (application as MirsadApplication).marketDataSource, (application as MirsadApplication).e1MarketIntelligenceSource)
                 }
             }
         }
@@ -68,7 +70,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: MarketDataSource) {
+private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: MarketDataSource, e1Source: E1MarketIntelligenceSource) {
     var storedCycleCount by remember { mutableStateOf<Int?>(null) }
     var storageReadFailed by remember { mutableStateOf(false) }
     var marketLoading by remember { mutableStateOf(false) }
@@ -78,6 +80,9 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
     var lastSuccessText by remember { mutableStateOf("لا يوجد تحديث ناجح محفوظ.") }
     var newestCandleText by remember { mutableStateOf("لا توجد شموع محفوظة.") }
     var timeframeSummary by remember { mutableStateOf(listOf<String>()) }
+    var e1Loading by remember { mutableStateOf(false) }
+    var e1Message by remember { mutableStateOf("لم تُجمع أدلة E1 بعد.") }
+    var e1Evidence by remember { mutableStateOf(listOf<ExternalEvidenceEntity>()) }
     var tradeSymbol by remember { mutableStateOf("BTCUSDT") }
     var tradeSide by remember { mutableStateOf("BUY") }
     var tradeQuantity by remember { mutableStateOf("") }
@@ -100,6 +105,7 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                 )
             }
             storedCycleCount = snapshot.first
+            e1Evidence = withContext(Dispatchers.IO) { repository.recentExternalEvidence(12) }
             timeframeSummary = withContext(Dispatchers.IO) {
                 listOf("1m", "5m", "15m", "1h").map { frame ->
                     "$frame: " + repository.recentMarketCandles("BTCUSDT", frame, 300).size + " شمعة محفوظة"
@@ -153,6 +159,61 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                         }
                     )
                     StatusRow("التداول", "غير مفعّل؛ لا توجد أوامر آلية")
+                }
+            }
+        }
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("E1 — استخبارات السوق الخارجية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("المصادر: Binance USD-M Futures وAlternative.me. بيانات كل منصة مستقلة ولا تمثل سوق BTC بالكامل.")
+                    Text(e1Message, style = MaterialTheme.typography.bodySmall)
+                    if (e1Evidence.isEmpty()) {
+                        Text("لا توجد أدلة خارجية محفوظة.")
+                    } else {
+                        e1Evidence.take(8).forEach { item ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(e1EvidenceLabel(item), fontWeight = FontWeight.Medium)
+                                Text("المصدر: " + item.venue + " • " + item.unit,
+                                    style = MaterialTheme.typography.bodySmall)
+                                Text("وقت المصدر: " + formatTimestamp(item.sourceTimestampEpochMs) +
+                                    " • الاستلام: " + formatTimestamp(item.receivedAtEpochMs),
+                                    style = MaterialTheme.typography.bodySmall)
+                                if (item.category == "FEAR_GREED") {
+                                    Text("المصدر: Alternative.me — مؤشر يومي؛ لا يمثل إشارة توقيت.",
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                    Button(
+                        enabled = !e1Loading,
+                        onClick = {
+                            scope.launch {
+                                e1Loading = true
+                                e1Message = "جارٍ جمع الأدلة الخارجية..."
+                                try {
+                                    val result = withContext(Dispatchers.IO) {
+                                        repository.refreshE1Evidence(e1Source, "BTCUSDT")
+                                    }
+                                    e1Evidence = withContext(Dispatchers.IO) {
+                                        repository.recentExternalEvidence(12)
+                                    }
+                                    e1Message = "حُفظ " + result.evidence.size + " دليل؛ " +
+                                        (if (result.failures.isEmpty()) "اكتمل الجمع." else result.failures.joinToString(" • "))
+                                } catch (error: Exception) {
+                                    e1Message = "تعذر جمع أدلة E1: " + (error.message ?: "خطأ غير معروف")
+                                } finally {
+                                    e1Loading = false
+                                }
+                            }
+                        }
+                    ) {
+                        Text(if (e1Loading) "جارٍ الجمع..." else "تحديث استخبارات السوق")
+                    }
+                    Text("تُنسب قراءة الخوف والطمع إلى Alternative.me. لا يحول E1 هذه البيانات إلى تصويت بعد.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -480,6 +541,17 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+private fun e1EvidenceLabel(item: ExternalEvidenceEntity): String = when (item.category) {
+    "FUNDING_RATE" -> "Funding rate: ${item.valueText}" +
+        (item.secondaryValueText?.let { " • mark price: $it" } ?: "")
+    "OPEN_INTEREST" -> "Open interest: ${item.valueText} BTC"
+    "MARK_PRICE" -> "Mark price: ${item.valueText} USDT"
+    "INDEX_PRICE" -> "Index price: ${item.valueText} USDT"
+    "MARK_INDEX_PREMIUM" -> "Mark/index premium: ${item.valueText}"
+    "FEAR_GREED" -> "Fear & Greed: ${item.valueText}/100 • ${item.secondaryValueText ?: "غير مصنف"}"
+    else -> item.category + ": " + item.valueText
 }
 
 private fun formatTimestamp(epochMs: Long): String =
