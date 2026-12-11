@@ -77,6 +77,7 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
     var candleCount by remember { mutableStateOf(0) }
     var lastSuccessText by remember { mutableStateOf("لا يوجد تحديث ناجح محفوظ.") }
     var newestCandleText by remember { mutableStateOf("لا توجد شموع محفوظة.") }
+    var timeframeSummary by remember { mutableStateOf(listOf<String>()) }
     var tradeSymbol by remember { mutableStateOf("BTCUSDT") }
     var tradeSide by remember { mutableStateOf("BUY") }
     var tradeQuantity by remember { mutableStateOf("") }
@@ -95,10 +96,15 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                 Triple(
                     repository.recentCycles(limit = 50).size,
                     repository.recentMarketCandles("BTCUSDT", "1m", 300),
-                    repository.marketSourceStatus(marketDataSource.sourceId)
+                    repository.marketSourceStatus(marketDataSource.sourceId, "BTCUSDT", "1m")
                 )
             }
             storedCycleCount = snapshot.first
+            timeframeSummary = withContext(Dispatchers.IO) {
+                listOf("1m", "5m", "15m", "1h").map { frame ->
+                    "$frame: " + repository.recentMarketCandles("BTCUSDT", frame, 300).size + " شمعة محفوظة"
+                }
+            }
             val trades = withContext(Dispatchers.IO) {
                 Pair(repository.openTradeRecords(), repository.recentTradeRecords(5))
             }
@@ -157,7 +163,9 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                     Text("المصدر: Binance Spot Public • BTCUSDT • إطار 1m",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(latestPrice?.let { "قيمة close لآخر شمعة محفوظة: $it USDT" } ?: "لا يوجد سعر محفوظ.")
-                    Text("عدد الشموع المحلية: $candleCount")
+                    Text("عدد شموع الدقيقة: $candleCount")
+                    Text("تغطية الأطر الزمنية:")
+                    timeframeSummary.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                     Text(newestCandleText, style = MaterialTheme.typography.bodySmall)
                     Text(lastSuccessText, style = MaterialTheme.typography.bodySmall)
                     Text(marketMessage, style = MaterialTheme.typography.bodySmall)
@@ -173,7 +181,7 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                                             val saved = withContext(Dispatchers.IO) {
                                                 Pair(
                                                     repository.recentMarketCandles("BTCUSDT", "1m", 300),
-                                                    repository.marketSourceStatus(marketDataSource.sourceId)
+                                                    repository.marketSourceStatus(marketDataSource.sourceId, "BTCUSDT", "1m")
                                                 )
                                             }
                                             candleCount = saved.first.size
@@ -210,6 +218,58 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                         }
                     ) {
                         Text(if (marketLoading) "جارٍ التحديث..." else "تحديث بيانات BTC")
+                    }
+                    Button(
+                        enabled = !marketLoading,
+                        onClick = {
+                            scope.launch {
+                                marketLoading = true
+                                marketMessage = "جارٍ تحديث الأطر الزمنية بالتتابع..."
+                                val summaries = mutableListOf<String>()
+                                try {
+                                    for (frame in listOf("1m", "5m", "15m", "1h")) {
+                                        when (val result = repository.refreshMarketCandles(
+                                            marketDataSource, "BTCUSDT", frame, 300
+                                        )) {
+                                            is MarketFetchResult.Success -> summaries +=
+                                                "$frame: تم حفظ ${result.candles.size} شمعة"
+                                            is MarketFetchResult.Failure -> summaries +=
+                                                "$frame: تعذر التحديث (${result.category})"
+                                        }
+                                    }
+                                    timeframeSummary = withContext(Dispatchers.IO) {
+                                        listOf("1m", "5m", "15m", "1h").map { frame ->
+                                            "$frame: " + repository.recentMarketCandles("BTCUSDT", frame, 300).size +
+                                                " شمعة محفوظة"
+                                        }
+                                    }
+                                    val oneMinute = withContext(Dispatchers.IO) {
+                                        Pair(
+                                            repository.recentMarketCandles("BTCUSDT", "1m", 300),
+                                            repository.marketSourceStatus(marketDataSource.sourceId, "BTCUSDT", "1m")
+                                        )
+                                    }
+                                    candleCount = oneMinute.first.size
+                                    latestPrice = oneMinute.first.firstOrNull()?.close
+                                    newestCandleText = oneMinute.first.firstOrNull()?.let {
+                                        "آخر شمعة محفوظة: " + (if (it.isClosed) "مغلقة" else "مفتوحة") +
+                                            " • " + formatTimestamp(it.openTimeEpochMs)
+                                    } ?: "لا توجد شموع محفوظة."
+                                    lastSuccessText = oneMinute.second?.let { status ->
+                                        status.lastSuccessAtEpochMs?.let {
+                                            "آخر نجاح محفوظ: " + formatTimestamp(it) + " • الحالة: " + status.status
+                                        }
+                                    } ?: "لا يوجد تحديث ناجح محفوظ."
+                                    marketMessage = summaries.joinToString(" • ")
+                                } catch (error: Exception) {
+                                    marketMessage = "تعذر إكمال تحديث الأطر: " + (error.message ?: "خطأ غير معروف")
+                                } finally {
+                                    marketLoading = false
+                                }
+                            }
+                        }
+                    ) {
+                        Text(if (marketLoading) "جارٍ تحديث الأطر..." else "تحديث جميع الأطر الزمنية")
                     }
                     Text("بيانات تحليلية فقط؛ لا تصدر إشارة ولا تنفذ صفقة.",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
