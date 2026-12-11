@@ -101,8 +101,8 @@ data class SystemEventEntity(
 
 @Entity(
     tableName = "market_candles",
-    primaryKeys = ["symbol", "interval", "openTimeEpochMs"],
-    indices = [Index(value = ["symbol", "interval", "openTimeEpochMs"])]
+    primaryKeys = ["symbol", "interval", "openTimeEpochMs", "sourceId"],
+    indices = [Index(value = ["symbol", "interval", "sourceId", "openTimeEpochMs"])]
 )
 data class MarketCandleEntity(
     val symbol: String,
@@ -204,8 +204,8 @@ interface MirsadDao {
     @Query("UPDATE trade_records SET exitPriceText = :exitPrice, closedAtEpochMs = :closedAt, status = 'CLOSED', updatedAtEpochMs = :closedAt WHERE id = :id AND status = 'OPEN'")
     suspend fun closeTradeRecord(id: String, exitPrice: String, closedAt: Long): Int
 
-    @Query("SELECT * FROM market_candles WHERE symbol = :symbol AND interval = :interval ORDER BY openTimeEpochMs DESC LIMIT :limit")
-    suspend fun getRecentCandles(symbol: String, interval: String, limit: Int): List<MarketCandleEntity>
+    @Query("SELECT * FROM market_candles WHERE symbol = :symbol AND interval = :interval AND sourceId = :sourceId ORDER BY openTimeEpochMs DESC LIMIT :limit")
+    suspend fun getRecentCandles(symbol: String, interval: String, sourceId: String, limit: Int): List<MarketCandleEntity>
 
     @Query("SELECT * FROM market_source_status WHERE sourceId = :sourceId LIMIT 1")
     suspend fun getSourceStatus(sourceId: String): MarketSourceStatusEntity?
@@ -253,13 +253,55 @@ interface MirsadDao {
         TradeRecordEntity::class,
         ExternalEvidenceEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class MirsadDatabase : RoomDatabase() {
     abstract fun mirsadDao(): MirsadDao
 
     companion object {
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE market_candles RENAME TO market_candles_v5")
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS market_candles (
+                        symbol TEXT NOT NULL,
+                        `interval` TEXT NOT NULL,
+                        openTimeEpochMs INTEGER NOT NULL,
+                        closeTimeEpochMs INTEGER NOT NULL,
+                        open TEXT NOT NULL,
+                        high TEXT NOT NULL,
+                        low TEXT NOT NULL,
+                        close TEXT NOT NULL,
+                        baseVolume TEXT NOT NULL,
+                        quoteVolume TEXT,
+                        tradeCount INTEGER,
+                        sourceId TEXT NOT NULL,
+                        receivedAtEpochMs INTEGER NOT NULL,
+                        isClosed INTEGER NOT NULL,
+                        PRIMARY KEY(symbol, `interval`, openTimeEpochMs, sourceId)
+                    )
+                """.trimIndent())
+                database.execSQL("""
+                    INSERT INTO market_candles (
+                        symbol, `interval`, openTimeEpochMs, closeTimeEpochMs,
+                        open, high, low, close, baseVolume, quoteVolume, tradeCount,
+                        sourceId, receivedAtEpochMs, isClosed
+                    )
+                    SELECT
+                        symbol, `interval`, openTimeEpochMs, closeTimeEpochMs,
+                        open, high, low, close, baseVolume, quoteVolume, tradeCount,
+                        sourceId, receivedAtEpochMs, isClosed
+                    FROM market_candles_v5
+                """.trimIndent())
+                database.execSQL("DROP TABLE market_candles_v5")
+                database.execSQL("""
+                    CREATE INDEX IF NOT EXISTS index_market_candles_symbol_interval_sourceId_openTimeEpochMs
+                    ON market_candles(symbol, `interval`, sourceId, openTimeEpochMs)
+                """.trimIndent())
+            }
+        }
+
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("ALTER TABLE external_evidence ADD COLUMN articleUrl TEXT")
