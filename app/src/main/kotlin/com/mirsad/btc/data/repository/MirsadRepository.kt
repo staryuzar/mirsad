@@ -11,6 +11,8 @@ import com.mirsad.btc.data.local.TradeRecordEntity
 import com.mirsad.btc.data.local.SystemEventEntity
 import com.mirsad.btc.data.local.VoteAllocationEntity
 import com.mirsad.btc.data.market.MarketDataSource
+import com.mirsad.btc.data.market.MarketCandleCsvImporter
+import com.mirsad.btc.data.market.CandleCsvImportResult
 import com.mirsad.btc.data.market.MarketFetchResult
 import com.mirsad.btc.data.market.E1MarketIntelligenceSource
 import com.mirsad.btc.data.market.E1FetchResult
