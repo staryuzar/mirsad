@@ -20,7 +20,7 @@ class MirsadApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // Create/open the on-device database when the application process starts.
-        database.openHelper.writableDatabase
+        // Build the local database/repository boundary without forcing disk I/O on the UI thread.
+        repository
     }
 }
