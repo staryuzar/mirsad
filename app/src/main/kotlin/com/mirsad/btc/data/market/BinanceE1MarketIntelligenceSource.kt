@@ -19,12 +19,11 @@ class BinanceE1MarketIntelligenceSource : E1MarketIntelligenceSource {
     override val sourceId = "E1_PUBLIC_CONTEXT"
 
     override suspend fun fetch(symbol: String): E1FetchResult = withContext(Dispatchers.IO) {
-        val receivedAt = System.currentTimeMillis()
         val evidence = mutableListOf<ExternalEvidenceEntity>()
         val failures = mutableListOf<String>()
 
         if (!symbol.matches(Regex("[A-Z0-9]{5,20}"))) {
-            return@withContext E1FetchResult(emptyList(), listOf("رمز الأصل غير صالح."), receivedAt)
+            return@withContext E1FetchResult(emptyList(), listOf("رمز الأصل غير صالح."), System.currentTimeMillis())
         }
 
         fun record(
@@ -49,7 +48,7 @@ class BinanceE1MarketIntelligenceSource : E1MarketIntelligenceSource {
                 secondaryValueText = secondary,
                 unit = unit,
                 sourceTimestampEpochMs = timestamp,
-                receivedAtEpochMs = receivedAt,
+                receivedAtEpochMs = System.currentTimeMillis(),
                 sourceEndpoint = endpoint,
                 qualityStatus = "VALIDATED_STRUCTURE",
                 rawPayloadJson = raw
@@ -106,7 +105,7 @@ class BinanceE1MarketIntelligenceSource : E1MarketIntelligenceSource {
             if (value < BigDecimal.ZERO || timestamp <= 0L) throw IllegalArgumentException("Open interest is invalid")
             record(
                 "OPEN_INTEREST", "BINANCE_USD_M_FUTURES", "BINANCE_USDM_OPEN_INTEREST",
-                value.toPlainString(), null, "BTC_contract_units", timestamp, oiEndpoint, obj.toString()
+                value.toPlainString(), null, "provider_reported_open_interest_quantity", timestamp, oiEndpoint, obj.toString()
             )
         } catch (error: Exception) {
             failures += "Open interest: " + (error.message ?: error.javaClass.simpleName)
@@ -164,7 +163,7 @@ class BinanceE1MarketIntelligenceSource : E1MarketIntelligenceSource {
             failures += "Fear & Greed: " + (error.message ?: error.javaClass.simpleName)
         }
 
-        E1FetchResult(evidence, failures, receivedAt)
+        E1FetchResult(evidence, failures, System.currentTimeMillis())
     }
 
     private companion object {
