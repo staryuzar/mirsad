@@ -13,7 +13,7 @@ class MirsadApplication : Application() {
             applicationContext,
             MirsadDatabase::class.java,
             "mirsad_btc.db"
-        ).addMigrations(MirsadDatabase.MIGRATION_1_2, MirsadDatabase.MIGRATION_2_3, MirsadDatabase.MIGRATION_3_4).build()
+        ).addMigrations(MirsadDatabase.MIGRATION_1_2, MirsadDatabase.MIGRATION_2_3, MirsadDatabase.MIGRATION_3_4, MirsadDatabase.MIGRATION_4_5).build()
     }
 
     val repository: MirsadRepository by lazy {
