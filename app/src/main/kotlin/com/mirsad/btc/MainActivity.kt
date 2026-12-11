@@ -19,10 +19,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.mirsad.btc.data.repository.MirsadRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private data class EngineCard(val id: String, val title: String, val purpose: String)
 private val engines = listOf(
@@ -37,10 +45,11 @@ private val engines = listOf(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val repository = (application as MirsadApplication).repository
         setContent {
             MaterialTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    MirsadDashboard()
+                    MirsadDashboard(repository)
                 }
             }
         }
@@ -48,7 +57,20 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MirsadDashboard() {
+private fun MirsadDashboard(repository: MirsadRepository) {
+    var storedCycleCount by remember { mutableStateOf<Int?>(null) }
+    var storageReadFailed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(repository) {
+        try {
+            storedCycleCount = withContext(Dispatchers.IO) {
+                repository.recentCycles(limit = 50).size
+            }
+        } catch (_: Exception) {
+            storageReadFailed = true
+        }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -66,7 +88,15 @@ private fun MirsadDashboard() {
                     Text("حالة النظام", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     StatusRow("التشغيل", "متوقف — لم تُفعّل دورة التحليل")
                     StatusRow("المعمارية", "محلية على الهاتف")
-                    StatusRow("قاعدة البيانات", "Room / SQLite — طبقة التأسيس")
+                    StatusRow("قاعدة البيانات", "Room / SQLite")
+                    StatusRow(
+                        "الدورات المحفوظة",
+                        when {
+                            storageReadFailed -> "تعذرت قراءة السجل"
+                            storedCycleCount == null -> "جارٍ تحميل السجل..."
+                            else -> storedCycleCount.toString()
+                        }
+                    )
                     StatusRow("التداول", "غير مفعّل؛ لا توجد أوامر آلية")
                 }
             }
