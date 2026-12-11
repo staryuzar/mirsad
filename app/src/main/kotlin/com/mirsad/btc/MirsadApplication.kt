@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.room.Room
 import com.mirsad.btc.data.local.MirsadDatabase
 import com.mirsad.btc.data.repository.MirsadRepository
+import com.mirsad.btc.data.market.BinancePublicMarketDataSource
 
 class MirsadApplication : Application() {
     val database: MirsadDatabase by lazy {
@@ -17,6 +18,8 @@ class MirsadApplication : Application() {
     val repository: MirsadRepository by lazy {
         MirsadRepository(database.mirsadDao())
     }
+
+    val marketDataSource by lazy { BinancePublicMarketDataSource() }
 
     override fun onCreate() {
         super.onCreate()
