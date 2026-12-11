@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -75,6 +77,8 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
     var storedCycleCount by remember { mutableStateOf<Int?>(null) }
     var storageReadFailed by remember { mutableStateOf(false) }
     var marketLoading by remember { mutableStateOf(false) }
+    var csvImporting by remember { mutableStateOf(false) }
+    var csvImportMessage by remember { mutableStateOf("لا يوجد ملف مستورد.") }
     var marketMessage by remember { mutableStateOf("لم يتم جلب بيانات السوق بعد.") }
     var latestPrice by remember { mutableStateOf<String?>(null) }
     var candleCount by remember { mutableStateOf(0) }
@@ -97,6 +101,41 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
     var closingTradeId by remember { mutableStateOf<String?>(null) }
     var tradeExitPrice by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val csvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                csvImporting = true
+                try {
+                    val csv = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                            ?: throw IllegalStateException("تعذر قراءة الملف المحدد.")
+                    }
+                    val result = withContext(Dispatchers.IO) { repository.importMarketCandles(csv) }
+                    timeframeSummary = withContext(Dispatchers.IO) {
+                        listOf("1m", "5m", "15m", "1h").map { frame ->
+                            "$frame: " + repository.recentMarketCandles("BTCUSDT", frame, 300).size +
+                                " شمعة محفوظة"
+                        }
+                    }
+                    val oneMinute = withContext(Dispatchers.IO) {
+                        repository.recentMarketCandles("BTCUSDT", "1m", 300)
+                    }
+                    candleCount = oneMinute.size
+                    latestPrice = oneMinute.firstOrNull()?.close
+                    csvImportMessage = "استوردت " + result.candles.size + " شمعة. " +
+                        (if (result.rejectedRows.isEmpty()) "لم تُرفض صفوف." else
+                            "صفوف مرفوضة: " + result.rejectedRows.size + " — " +
+                                result.rejectedRows.take(3).joinToString(" • "))
+                } catch (error: Exception) {
+                    csvImportMessage = "تعذر استيراد الملف: " + (error.message ?: "خطأ غير معروف")
+                } finally {
+                    csvImporting = false
+                }
+            }
+        }
+    }
 
     LaunchedEffect(repository) {
         try {
@@ -367,6 +406,16 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                     ) {
                         Text(if (marketLoading) "جارٍ تحديث الأطر..." else "تحديث جميع الأطر الزمنية")
                     }
+                    Button(
+                        enabled = !csvImporting && !marketLoading,
+                        onClick = { csvLauncher.launch(arrayOf("*/*")) }
+                    ) {
+                        Text(if (csvImporting) "جارٍ استيراد الملف..." else "استيراد شموع من ملف CSV")
+                    }
+                    Text(csvImportMessage, style = MaterialTheme.typography.bodySmall)
+                    Text("الملف المستورد يُوسم USER_CSV_IMPORT؛ لا يُعد مصدر Headway موثقاً تلقائياً. الصيغة المطلوبة موضحة في docs/CSV_IMPORT_FORMAT.md.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("بيانات تحليلية فقط؛ لا تصدر إشارة ولا تنفذ صفقة.",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
