@@ -150,6 +150,27 @@ data class TradeRecordEntity(
     val updatedAtEpochMs: Long
 )
 
+@Entity(
+    tableName = "external_evidence",
+    indices = [Index(value = ["engineId", "category", "sourceTimestampEpochMs"])]
+)
+data class ExternalEvidenceEntity(
+    @PrimaryKey val id: String,
+    val engineId: String,
+    val category: String,
+    val symbol: String?,
+    val venue: String,
+    val sourceId: String,
+    val valueText: String,
+    val secondaryValueText: String?,
+    val unit: String,
+    val sourceTimestampEpochMs: Long,
+    val receivedAtEpochMs: Long,
+    val sourceEndpoint: String,
+    val qualityStatus: String,
+    val rawPayloadJson: String
+)
+
 @Dao
 interface MirsadDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -166,6 +187,12 @@ interface MirsadDao {
 
     @Query("SELECT * FROM trade_records WHERE status = 'OPEN' ORDER BY openedAtEpochMs DESC")
     suspend fun getOpenTradeRecords(): List<TradeRecordEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertExternalEvidence(items: List<ExternalEvidenceEntity>)
+
+    @Query("SELECT * FROM external_evidence ORDER BY receivedAtEpochMs DESC LIMIT :limit")
+    suspend fun getRecentExternalEvidence(limit: Int): List<ExternalEvidenceEntity>
 
     @Query("UPDATE trade_records SET exitPriceText = :exitPrice, closedAtEpochMs = :closedAt, status = 'CLOSED', updatedAtEpochMs = :closedAt WHERE id = :id AND status = 'OPEN'")
     suspend fun closeTradeRecord(id: String, exitPrice: String, closedAt: Long): Int
@@ -216,15 +243,43 @@ interface MirsadDao {
         SystemEventEntity::class,
         MarketCandleEntity::class,
         MarketSourceStatusEntity::class,
-        TradeRecordEntity::class
+        TradeRecordEntity::class,
+        ExternalEvidenceEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class MirsadDatabase : RoomDatabase() {
     abstract fun mirsadDao(): MirsadDao
 
     companion object {
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS external_evidence (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        engineId TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        symbol TEXT,
+                        venue TEXT NOT NULL,
+                        sourceId TEXT NOT NULL,
+                        valueText TEXT NOT NULL,
+                        secondaryValueText TEXT,
+                        unit TEXT NOT NULL,
+                        sourceTimestampEpochMs INTEGER NOT NULL,
+                        receivedAtEpochMs INTEGER NOT NULL,
+                        sourceEndpoint TEXT NOT NULL,
+                        qualityStatus TEXT NOT NULL,
+                        rawPayloadJson TEXT NOT NULL
+                    )
+                """.trimIndent())
+                database.execSQL("""
+                    CREATE INDEX IF NOT EXISTS index_external_evidence_engineId_category_sourceTimestampEpochMs
+                    ON external_evidence(engineId, category, sourceTimestampEpochMs)
+                """.trimIndent())
+            }
+        }
+
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("""
