@@ -141,6 +141,74 @@ class BinanceE1MarketIntelligenceSource : E1MarketIntelligenceSource {
             failures += "Mark/index: " + (error.message ?: error.javaClass.simpleName)
         }
 
+        // Second independent derivatives venue: Bybit linear perpetual public endpoints.
+        val bybitFundingEndpoint = "$BYBIT/v5/market/funding/history?category=linear&symbol=$symbol&limit=5"
+        try {
+            val raw = fetchJson(bybitFundingEndpoint)
+            val root = JSONObject(raw)
+            if (root.optInt("retCode", -1) != 0) {
+                throw IllegalStateException("Bybit retCode=" + root.optInt("retCode"))
+            }
+            val rows = root.getJSONObject("result").getJSONArray("list")
+            for (index in 0 until rows.length()) {
+                val row = rows.getJSONObject(index)
+                val rate = row.getString("fundingRate").toBigDecimal()
+                val timestamp = row.getString("fundingRateTimestamp").toLong()
+                if (timestamp <= 0L) throw IllegalArgumentException("Bybit funding timestamp is invalid")
+                record(
+                    "FUNDING_RATE", "BYBIT_LINEAR_PERPETUAL", "BYBIT_LINEAR_FUNDING",
+                    rate.toPlainString(), null, "decimal_rate", timestamp,
+                    bybitFundingEndpoint, row.toString()
+                )
+            }
+            if (rows.length() == 0) failures += "Bybit funding: empty response"
+        } catch (error: Exception) {
+            failures += "Bybit funding: " + (error.message ?: error.javaClass.simpleName)
+        }
+
+        val bybitTickerEndpoint = "$BYBIT/v5/market/tickers?category=linear&symbol=$symbol"
+        try {
+            val raw = fetchJson(bybitTickerEndpoint)
+            val root = JSONObject(raw)
+            if (root.optInt("retCode", -1) != 0) {
+                throw IllegalStateException("Bybit retCode=" + root.optInt("retCode"))
+            }
+            val tickerRows = root.getJSONObject("result").getJSONArray("list")
+            if (tickerRows.length() == 0) throw IllegalArgumentException("Bybit ticker is empty")
+            val ticker = tickerRows.getJSONObject(0)
+            val timestamp = root.getLong("time")
+            val openInterest = ticker.getString("openInterest").toBigDecimal()
+            val mark = ticker.getString("markPrice").toBigDecimal()
+            val index = ticker.getString("indexPrice").toBigDecimal()
+            if (timestamp <= 0L || openInterest < BigDecimal.ZERO ||
+                mark <= BigDecimal.ZERO || index <= BigDecimal.ZERO) {
+                throw IllegalArgumentException("Bybit ticker contains invalid values")
+            }
+            record(
+                "OPEN_INTEREST", "BYBIT_LINEAR_PERPETUAL", "BYBIT_LINEAR_OPEN_INTEREST",
+                openInterest.toPlainString(), null, "BTC", timestamp,
+                bybitTickerEndpoint, ticker.toString()
+            )
+            record(
+                "MARK_PRICE", "BYBIT_LINEAR_PERPETUAL", "BYBIT_LINEAR_MARK_PRICE",
+                mark.toPlainString(), null, "USDT_per_BTC", timestamp,
+                bybitTickerEndpoint, ticker.toString()
+            )
+            record(
+                "INDEX_PRICE", "BYBIT_LINEAR_PERPETUAL", "BYBIT_LINEAR_INDEX_PRICE",
+                index.toPlainString(), null, "USDT_per_BTC", timestamp,
+                bybitTickerEndpoint, ticker.toString()
+            )
+            val premium = mark.subtract(index).divide(index, MathContext.DECIMAL128)
+            record(
+                "MARK_INDEX_PREMIUM", "BYBIT_LINEAR_PERPETUAL", "BYBIT_LINEAR_PREMIUM",
+                premium.toPlainString(), ticker.optString("fundingRate").takeIf { it.isNotBlank() },
+                "relative_premium_decimal", timestamp, bybitTickerEndpoint, ticker.toString()
+            )
+        } catch (error: Exception) {
+            failures += "Bybit ticker: " + (error.message ?: error.javaClass.simpleName)
+        }
+
         // Alternative.me is a separate daily sentiment provider; attribution is shown in the UI.
         val sentimentEndpoint = "$FEAR_GREED/fng/?limit=1"
         try {
@@ -168,6 +236,7 @@ class BinanceE1MarketIntelligenceSource : E1MarketIntelligenceSource {
 
     private companion object {
         const val BINANCE_FUTURES = "https://fapi.binance.com"
+        const val BYBIT = "https://api.bybit.com"
         const val FEAR_GREED = "https://api.alternative.me"
         const val TIMEOUT_MS = 10_000
     }
