@@ -97,8 +97,52 @@ data class SystemEventEntity(
     val recordedAtEpochMs: Long
 )
 
+@Entity(
+    tableName = "market_candles",
+    primaryKeys = ["symbol", "interval", "openTimeEpochMs"],
+    indices = [Index(value = ["symbol", "interval", "openTimeEpochMs"])]
+)
+data class MarketCandleEntity(
+    val symbol: String,
+    val interval: String,
+    val openTimeEpochMs: Long,
+    val closeTimeEpochMs: Long,
+    val open: String,
+    val high: String,
+    val low: String,
+    val close: String,
+    val baseVolume: String,
+    val quoteVolume: String?,
+    val tradeCount: Long?,
+    val sourceId: String,
+    val receivedAtEpochMs: Long,
+    val isClosed: Boolean
+)
+
+@Entity(tableName = "market_source_status")
+data class MarketSourceStatusEntity(
+    @PrimaryKey val sourceId: String,
+    val lastAttemptAtEpochMs: Long?,
+    val lastSuccessAtEpochMs: Long?,
+    val lastCandleOpenTimeEpochMs: Long?,
+    val status: String,
+    val detail: String?
+)
+
 @Dao
 interface MirsadDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCandles(candles: List<MarketCandleEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSourceStatus(status: MarketSourceStatusEntity)
+
+    @Query("SELECT * FROM market_candles WHERE symbol = :symbol AND interval = :interval ORDER BY openTimeEpochMs DESC LIMIT :limit")
+    suspend fun getRecentCandles(symbol: String, interval: String, limit: Int): List<MarketCandleEntity>
+
+    @Query("SELECT * FROM market_source_status WHERE sourceId = :sourceId LIMIT 1")
+    suspend fun getSourceStatus(sourceId: String): MarketSourceStatusEntity?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertCycle(cycle: EngineCycleEntity)
 
@@ -136,9 +180,11 @@ interface MirsadDao {
         EngineVoteEntity::class,
         VoteAllocationEntity::class,
         FinalDecisionEntity::class,
-        SystemEventEntity::class
+        SystemEventEntity::class,
+        MarketCandleEntity::class,
+        MarketSourceStatusEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class MirsadDatabase : RoomDatabase() {
