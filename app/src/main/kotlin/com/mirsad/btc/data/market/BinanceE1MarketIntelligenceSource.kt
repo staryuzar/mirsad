@@ -1,6 +1,7 @@
 package com.mirsad.btc.data.market
 
 import com.mirsad.btc.data.local.ExternalEvidenceEntity
+import android.util.Xml
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -9,6 +10,12 @@ import java.math.BigDecimal
 import java.math.MathContext
 import java.net.HttpURLConnection
 import java.net.URL
+import java.io.StringReader
+import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+import org.xmlpull.v1.XmlPullParser
 
 /**
  * E1 public context collector. Binance USD-M Futures is one venue, not a
@@ -35,13 +42,19 @@ class BinanceE1MarketIntelligenceSource : E1MarketIntelligenceSource {
             unit: String,
             timestamp: Long,
             endpoint: String,
-            raw: String
+            raw: String,
+            articleUrl: String? = null,
+            publisher: String? = null,
+            publishedAtEpochMs: Long? = null,
+            storyFingerprint: String? = null,
+            evidenceSymbol: String? = symbol,
+            qualityStatus: String = "STRUCTURE_VALIDATED"
         ) {
             evidence += ExternalEvidenceEntity(
-                id = "$sourceId|$category|$timestamp",
+                id = "$sourceId|$category|${storyFingerprint ?: timestamp}",
                 engineId = "E1",
                 category = category,
-                symbol = symbol,
+                symbol = evidenceSymbol,
                 venue = venue,
                 sourceId = sourceId,
                 valueText = value,
@@ -50,8 +63,12 @@ class BinanceE1MarketIntelligenceSource : E1MarketIntelligenceSource {
                 sourceTimestampEpochMs = timestamp,
                 receivedAtEpochMs = System.currentTimeMillis(),
                 sourceEndpoint = endpoint,
-                qualityStatus = "VALIDATED_STRUCTURE",
-                rawPayloadJson = raw
+                qualityStatus = qualityStatus,
+                rawPayloadJson = raw,
+                articleUrl = articleUrl,
+                publisher = publisher,
+                publishedAtEpochMs = publishedAtEpochMs,
+                storyFingerprint = storyFingerprint
             )
         }
 
@@ -209,6 +226,48 @@ class BinanceE1MarketIntelligenceSource : E1MarketIntelligenceSource {
             failures += "Bybit ticker: " + (error.message ?: error.javaClass.simpleName)
         }
 
+        // RSS headlines are stored as source-attributed events only; no sentiment or impact vote is inferred.
+        val newsFeeds = listOf(
+            NewsFeed("COINDESK_RSS", "CoinDesk", "https://www.coindesk.com/arc/outboundfeeds/rss/"),
+            NewsFeed("COINTELEGRAPH_RSS", "Cointelegraph", "https://cointelegraph.com/rss")
+        )
+        for (feed in newsFeeds) {
+            try {
+                val xml = fetchJson(feed.url)
+                val articles = parseRssItems(xml)
+                if (articles.isEmpty()) {
+                    failures += "${feed.publisher}: no RSS items"
+                    continue
+                }
+                for (article in articles.take(25)) {
+                    if (article.title.isBlank() || article.link.isBlank()) continue
+                    val publishedAt = parsePublishedAt(article.publishedAt)
+                    val fingerprint = sha256(article.title)
+                    val rawArticle = JSONObject()
+                        .put("title", article.title)
+                        .put("link", article.link)
+                        .put("publishedAt", article.publishedAt)
+                        .put("description", article.description)
+                        .toString()
+                    val isBitcoinRelated = (article.title + " " + article.description)
+                        .contains(Regex("\\b(bitcoin|btc)\\b", RegexOption.IGNORE_CASE))
+                    record(
+                        "NEWS_HEADLINE", "NEWS_RSS", feed.id,
+                        article.title, article.description.take(800).ifBlank { null },
+                        "headline_text", publishedAt ?: 0L, feed.url, rawArticle,
+                        articleUrl = article.link,
+                        publisher = feed.publisher,
+                        publishedAtEpochMs = publishedAt,
+                        storyFingerprint = fingerprint,
+                        evidenceSymbol = if (isBitcoinRelated) "BTC" else null,
+                        qualityStatus = if (publishedAt == null) "MISSING_PUBLISH_TIME" else "STRUCTURE_VALIDATED"
+                    )
+                }
+            } catch (error: Exception) {
+                failures += "${feed.publisher}: " + (error.message ?: error.javaClass.simpleName)
+            }
+        }
+
         // Alternative.me is a separate daily sentiment provider; attribution is shown in the UI.
         val sentimentEndpoint = "$FEAR_GREED/fng/?limit=1"
         try {
@@ -232,6 +291,84 @@ class BinanceE1MarketIntelligenceSource : E1MarketIntelligenceSource {
         }
 
         E1FetchResult(evidence, failures, System.currentTimeMillis())
+    }
+
+
+    private data class NewsFeed(val id: String, val publisher: String, val url: String)
+    private data class RssItem(
+        val title: String,
+        val link: String,
+        val publishedAt: String,
+        val description: String
+    )
+
+    private fun parseRssItems(xml: String): List<RssItem> {
+        val parser = Xml.newPullParser()
+        parser.setInput(StringReader(xml))
+        val items = mutableListOf<RssItem>()
+        var insideItem = false
+        var title = ""
+        var link = ""
+        var publishedAt = ""
+        var description = ""
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            when (event) {
+                XmlPullParser.START_TAG -> {
+                    val tag = parser.name.lowercase(Locale.ROOT)
+                    if (tag == "item") {
+                        insideItem = true
+                        title = ""
+                        link = ""
+                        publishedAt = ""
+                        description = ""
+                    } else if (insideItem && tag in setOf("title", "link", "pubdate", "description")) {
+                        val value = parser.nextText().trim()
+                        when (tag) {
+                            "title" -> title = value
+                            "link" -> link = value
+                            "pubdate" -> publishedAt = value
+                            "description" -> description = value
+                        }
+                    }
+                }
+                XmlPullParser.END_TAG -> if (parser.name.equals("item", ignoreCase = true) && insideItem) {
+                    items += RssItem(title, link, publishedAt, description)
+                    insideItem = false
+                }
+            }
+            event = parser.next()
+        }
+        return items
+    }
+
+    private fun parsePublishedAt(value: String): Long? {
+        if (value.isBlank()) return null
+        val patterns = listOf(
+            "EEE, dd MMM yyyy HH:mm:ss Z",
+            "EEE, dd MMM yyyy HH:mm:ss z",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'"
+        )
+        for (pattern in patterns) {
+            try {
+                val format = SimpleDateFormat(pattern, Locale.US).apply {
+                    isLenient = false
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }
+                return format.parse(value)?.time
+            } catch (_: Exception) {
+                // Try the next common RSS date representation.
+            }
+        }
+        return null
+    }
+
+    private fun sha256(value: String): String {
+        val normalized = value.lowercase(Locale.ROOT)
+            .replace(Regex("[^\\\\p{L}\\\\p{N}]"), "")
+        val digest = MessageDigest.getInstance("SHA-256").digest(normalized.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { byte -> "%02x".format(byte) }
     }
 
     private companion object {
