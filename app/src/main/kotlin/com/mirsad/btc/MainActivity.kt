@@ -116,7 +116,7 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                     Text("بيانات BTC العامة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text("المصدر: Binance Spot Public • BTCUSDT • إطار 1m",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(latestPrice?.let { "آخر إغلاق مستلم: $it USDT" } ?: "لا يوجد سعر محفوظ في هذه الجلسة.")
+                    Text(latestPrice?.let { "قيمة close لآخر شمعة مستلمة: $it USDT" } ?: "لا يوجد سعر محفوظ في هذه الجلسة.")
                     Text(marketMessage, style = MaterialTheme.typography.bodySmall)
                     Button(
                         enabled = !marketLoading,
