@@ -160,6 +160,7 @@ class MirsadRepository(
         dao.getRecentEvents(limit.coerceAtLeast(1))
 
     private companion object {
+        const val BINANCE_SPOT_SOURCE_ID = "BINANCE_SPOT_PUBLIC"
         const val DEFAULT_HISTORY_LIMIT = 50
         const val DEFAULT_CANDLE_LIMIT = 300
         const val MAX_CANDLE_LIMIT = 1000
