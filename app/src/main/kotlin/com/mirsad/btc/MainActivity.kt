@@ -465,6 +465,30 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("منصة Headway MT5 WebTerminal", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("تفتح صفحة Headway الرسمية التي تعرض الدخول إلى WebTerminal من المتصفح. تسجيل الدخول وإرسال أي أمر يتمان يدوياً داخل منصة الوسيط، وليس من مرصاد.")
+                    Button(
+                        onClick = {
+                            try {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://hw-fxtrade.com/trade/platforms"))
+                                )
+                            } catch (_: Exception) {
+                                marketMessage = "تعذر فتح صفحة Headway؛ افتحها من متصفح الجهاز."
+                            }
+                        }
+                    ) {
+                        Text("فتح صفحة Headway الرسمية")
+                    }
+                    Text("لا يطلب مرصاد كلمة مرور الوسيط ولا يخزن جلسة MT5 ولا يرسل أوامر تداول.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("سجل الصفقات اليدوي", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text("إدخال توثيقي محلي فقط. لا يفتح التطبيق صفقات ولا يحسب ربحاً أو خسارة.")
                     Text("الصفقات المفتوحة المسجلة: $openTradeCount")
