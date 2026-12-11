@@ -8,6 +8,8 @@ import com.mirsad.btc.data.local.MarketCandleEntity
 import com.mirsad.btc.data.local.MarketSourceStatusEntity
 import com.mirsad.btc.data.local.SystemEventEntity
 import com.mirsad.btc.data.local.VoteAllocationEntity
+import com.mirsad.btc.data.market.MarketDataSource
+import com.mirsad.btc.data.market.MarketFetchResult
 
 /**
  * Local data boundary for MIRSAD.
@@ -18,6 +20,45 @@ import com.mirsad.btc.data.local.VoteAllocationEntity
 class MirsadRepository(
     private val dao: MirsadDao
 ) {
+    suspend fun refreshMarketCandles(
+        source: MarketDataSource,
+        symbol: String = "BTCUSDT",
+        interval: String = "1m",
+        limit: Int = DEFAULT_CANDLE_LIMIT
+    ): MarketFetchResult {
+        val attemptedAt = System.currentTimeMillis()
+        val previous = dao.getSourceStatus(source.sourceId)
+        val result = source.fetchCandles(symbol, interval, limit)
+        when (result) {
+            is MarketFetchResult.Success -> {
+                dao.upsertCandles(result.candles)
+                dao.upsertSourceStatus(
+                    MarketSourceStatusEntity(
+                        sourceId = source.sourceId,
+                        lastAttemptAtEpochMs = attemptedAt,
+                        lastSuccessAtEpochMs = result.receivedAtEpochMs,
+                        lastCandleOpenTimeEpochMs = result.candles.maxOfOrNull { it.openTimeEpochMs },
+                        status = if (result.candles.all { it.isClosed }) "SUCCESS_CLOSED" else "SUCCESS_WITH_OPEN_CANDLE",
+                        detail = "تم استلام ${result.candles.size} شمعة من $symbol ($interval)."
+                    )
+                )
+            }
+            is MarketFetchResult.Failure -> {
+                dao.upsertSourceStatus(
+                    MarketSourceStatusEntity(
+                        sourceId = source.sourceId,
+                        lastAttemptAtEpochMs = attemptedAt,
+                        lastSuccessAtEpochMs = previous?.lastSuccessAtEpochMs,
+                        lastCandleOpenTimeEpochMs = previous?.lastCandleOpenTimeEpochMs,
+                        status = result.category,
+                        detail = result.detail
+                    )
+                )
+            }
+        }
+        return result
+    }
+
     suspend fun saveMarketCandles(candles: List<MarketCandleEntity>) {
         if (candles.isNotEmpty()) dao.upsertCandles(candles)
     }
