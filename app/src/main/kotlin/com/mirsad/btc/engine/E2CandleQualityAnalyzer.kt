@@ -50,8 +50,10 @@ object E2CandleQualityAnalyzer {
 
         val invalidVolume = ordered.count { candle ->
             try {
-                candle.baseVolume.toBigDecimal() < BigDecimal.ZERO ||
-                    (candle.quoteVolume?.toBigDecimalOrNull()?.let { it < BigDecimal.ZERO } == true) ||
+                val base = candle.baseVolume.toBigDecimalOrNull()
+                val quote = candle.quoteVolume?.toBigDecimalOrNull()
+                base == null || base < BigDecimal.ZERO ||
+                    (candle.quoteVolume != null && (quote == null || quote < BigDecimal.ZERO)) ||
                     (candle.tradeCount?.let { it < 0L } == true)
             } catch (_: Exception) {
                 true
