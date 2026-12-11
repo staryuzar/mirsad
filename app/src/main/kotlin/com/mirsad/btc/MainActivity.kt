@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,12 +34,14 @@ import androidx.compose.ui.unit.dp
 import com.mirsad.btc.data.repository.MirsadRepository
 import com.mirsad.btc.data.market.MarketDataSource
 import com.mirsad.btc.data.market.MarketFetchResult
+import com.mirsad.btc.data.local.TradeRecordEntity
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 private data class EngineCard(val id: String, val title: String, val purpose: String)
 private val engines = listOf(
@@ -74,6 +77,14 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
     var candleCount by remember { mutableStateOf(0) }
     var lastSuccessText by remember { mutableStateOf("لا يوجد تحديث ناجح محفوظ.") }
     var newestCandleText by remember { mutableStateOf("لا توجد شموع محفوظة.") }
+    var tradeSymbol by remember { mutableStateOf("BTCUSDT") }
+    var tradeSide by remember { mutableStateOf("BUY") }
+    var tradeQuantity by remember { mutableStateOf("") }
+    var tradeEntryPrice by remember { mutableStateOf("") }
+    var tradeNotes by remember { mutableStateOf("") }
+    var tradeMessage by remember { mutableStateOf("السجل محلي؛ لا يرسل أوامر إلى الوسيط.") }
+    var openTradeCount by remember { mutableStateOf(0) }
+    var recentTradeSummary by remember { mutableStateOf(listOf<String>()) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(repository) {
@@ -86,6 +97,13 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                 )
             }
             storedCycleCount = snapshot.first
+            val trades = withContext(Dispatchers.IO) {
+                Pair(repository.openTradeRecords(), repository.recentTradeRecords(5))
+            }
+            openTradeCount = trades.first.size
+            recentTradeSummary = trades.second.map {
+                it.symbol + " • " + it.side + " • " + it.quantityText + " • " + it.entryPriceText + " • " + it.status
+            }
             candleCount = snapshot.second.size
             latestPrice = snapshot.second.firstOrNull()?.close
             newestCandleText = snapshot.second.firstOrNull()?.let {
@@ -195,6 +213,112 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                     }
                     Text("بيانات تحليلية فقط؛ لا تصدر إشارة ولا تنفذ صفقة.",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("سجل الصفقات اليدوي", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("إدخال توثيقي محلي فقط. لا يفتح التطبيق صفقات ولا يحسب ربحاً أو خسارة.")
+                    Text("الصفقات المفتوحة المسجلة: $openTradeCount")
+                    OutlinedTextField(
+                        value = tradeSymbol,
+                        onValueChange = { tradeSymbol = it.uppercase(Locale.ROOT) },
+                        label = { Text("الرمز") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = tradeSide,
+                        onValueChange = { tradeSide = it.uppercase(Locale.ROOT) },
+                        label = { Text("الاتجاه: BUY أو SELL") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = tradeQuantity,
+                        onValueChange = { tradeQuantity = it },
+                        label = { Text("الكمية") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = tradeEntryPrice,
+                        onValueChange = { tradeEntryPrice = it },
+                        label = { Text("سعر الدخول") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = tradeNotes,
+                        onValueChange = { tradeNotes = it },
+                        label = { Text("ملاحظات اختيارية") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            val quantity = tradeQuantity.toBigDecimalOrNull()
+                            val entry = tradeEntryPrice.toBigDecimalOrNull()
+                            when {
+                                !tradeSymbol.matches(Regex("[A-Z0-9]{5,20}")) ->
+                                    tradeMessage = "تحقق من رمز الأصل."
+                                tradeSide !in setOf("BUY", "SELL") ->
+                                    tradeMessage = "اكتب BUY أو SELL في خانة الاتجاه."
+                                quantity == null || quantity <= java.math.BigDecimal.ZERO ->
+                                    tradeMessage = "أدخل كمية رقمية أكبر من صفر."
+                                entry == null || entry <= java.math.BigDecimal.ZERO ->
+                                    tradeMessage = "أدخل سعر دخول رقمي أكبر من صفر."
+                                else -> scope.launch {
+                                    val now = System.currentTimeMillis()
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            repository.saveTradeRecord(
+                                                TradeRecordEntity(
+                                                    id = UUID.randomUUID().toString(),
+                                                    symbol = tradeSymbol,
+                                                    side = tradeSide,
+                                                    quantityText = quantity.toPlainString(),
+                                                    entryPriceText = entry.toPlainString(),
+                                                    exitPriceText = null,
+                                                    openedAtEpochMs = now,
+                                                    closedAtEpochMs = null,
+                                                    status = "OPEN",
+                                                    brokerLabel = null,
+                                                    notes = tradeNotes.ifBlank { null },
+                                                    createdAtEpochMs = now,
+                                                    updatedAtEpochMs = now
+                                                )
+                                            )
+                                        }
+                                        val trades = withContext(Dispatchers.IO) {
+                                            Pair(repository.openTradeRecords(), repository.recentTradeRecords(5))
+                                        }
+                                        openTradeCount = trades.first.size
+                                        recentTradeSummary = trades.second.map {
+                                            it.symbol + " • " + it.side + " • " + it.quantityText + " • " + it.entryPriceText + " • " + it.status
+                                        }
+                                        tradeQuantity = ""
+                                        tradeEntryPrice = ""
+                                        tradeNotes = ""
+                                        tradeMessage = "تم حفظ السجل محلياً."
+                                    } catch (error: Exception) {
+                                        tradeMessage = "تعذر حفظ السجل: " + (error.message ?: "خطأ غير معروف")
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("حفظ الصفقة في السجل المحلي")
+                    }
+                    Text(tradeMessage, style = MaterialTheme.typography.bodySmall)
+                    Text("آخر السجلات:", fontWeight = FontWeight.Medium)
+                    if (recentTradeSummary.isEmpty()) {
+                        Text("لا توجد صفقات مسجلة بعد.", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        recentTradeSummary.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    }
                 }
             }
         }
