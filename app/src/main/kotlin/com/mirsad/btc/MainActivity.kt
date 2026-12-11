@@ -84,7 +84,9 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
     var tradeNotes by remember { mutableStateOf("") }
     var tradeMessage by remember { mutableStateOf("السجل محلي؛ لا يرسل أوامر إلى الوسيط.") }
     var openTradeCount by remember { mutableStateOf(0) }
-    var recentTradeSummary by remember { mutableStateOf(listOf<String>()) }
+    var recentTrades by remember { mutableStateOf(listOf<TradeRecordEntity>()) }
+    var closingTradeId by remember { mutableStateOf<String?>(null) }
+    var tradeExitPrice by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(repository) {
@@ -101,9 +103,7 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                 Pair(repository.openTradeRecords(), repository.recentTradeRecords(5))
             }
             openTradeCount = trades.first.size
-            recentTradeSummary = trades.second.map {
-                it.symbol + " • " + it.side + " • " + it.quantityText + " • " + it.entryPriceText + " • " + it.status
-            }
+            recentTrades = trades.second
             candleCount = snapshot.second.size
             latestPrice = snapshot.second.firstOrNull()?.close
             newestCandleText = snapshot.second.firstOrNull()?.let {
@@ -295,9 +295,7 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                                             Pair(repository.openTradeRecords(), repository.recentTradeRecords(5))
                                         }
                                         openTradeCount = trades.first.size
-                                        recentTradeSummary = trades.second.map {
-                                            it.symbol + " • " + it.side + " • " + it.quantityText + " • " + it.entryPriceText + " • " + it.status
-                                        }
+                                        recentTrades = trades.second
                                         tradeQuantity = ""
                                         tradeEntryPrice = ""
                                         tradeNotes = ""
@@ -314,10 +312,75 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                     }
                     Text(tradeMessage, style = MaterialTheme.typography.bodySmall)
                     Text("آخر السجلات:", fontWeight = FontWeight.Medium)
-                    if (recentTradeSummary.isEmpty()) {
+                    if (recentTrades.isEmpty()) {
                         Text("لا توجد صفقات مسجلة بعد.", style = MaterialTheme.typography.bodySmall)
                     } else {
-                        recentTradeSummary.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        recentTrades.forEach { trade ->
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(trade.symbol + " • " + trade.side + " • " + trade.status,
+                                    fontWeight = FontWeight.Medium)
+                                Text("الكمية: " + trade.quantityText + " • الدخول: " + trade.entryPriceText,
+                                    style = MaterialTheme.typography.bodySmall)
+                                Text("وقت الفتح: " + formatTimestamp(trade.openedAtEpochMs),
+                                    style = MaterialTheme.typography.bodySmall)
+                                if (trade.status == "OPEN") {
+                                    Button(onClick = {
+                                        closingTradeId = trade.id
+                                        tradeExitPrice = ""
+                                        tradeMessage = "أدخل سعر الخروج لتوثيق إغلاق السجل."
+                                    }) {
+                                        Text("تسجيل إغلاق هذه الصفقة")
+                                    }
+                                } else {
+                                    Text("سعر الخروج: " + (trade.exitPriceText ?: "غير متوفر"),
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                    if (closingTradeId != null) {
+                        OutlinedTextField(
+                            value = tradeExitPrice,
+                            onValueChange = { tradeExitPrice = it },
+                            label = { Text("سعر الخروج") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(
+                            onClick = {
+                                val exit = tradeExitPrice.toBigDecimalOrNull()
+                                if (exit == null || exit <= java.math.BigDecimal.ZERO) {
+                                    tradeMessage = "أدخل سعر خروج رقمي أكبر من صفر."
+                                } else {
+                                    scope.launch {
+                                        try {
+                                            val changed = withContext(Dispatchers.IO) {
+                                                repository.closeTradeRecord(
+                                                    closingTradeId!!, exit.toPlainString(), System.currentTimeMillis()
+                                                )
+                                            }
+                                            val trades = withContext(Dispatchers.IO) {
+                                                Pair(repository.openTradeRecords(), repository.recentTradeRecords(5))
+                                            }
+                                            openTradeCount = trades.first.size
+                                            recentTrades = trades.second
+                                            tradeMessage = if (changed == 1) {
+                                                "تم حفظ إغلاق السجل محلياً؛ لم يُحسب ربح أو خسارة."
+                                            } else {
+                                                "لم يتغير السجل؛ ربما أُغلق سابقاً."
+                                            }
+                                            closingTradeId = null
+                                            tradeExitPrice = ""
+                                        } catch (error: Exception) {
+                                            tradeMessage = "تعذر تحديث السجل: " + (error.message ?: "خطأ غير معروف")
+                                        }
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("حفظ سعر الخروج وإغلاق السجل")
+                        }
                     }
                 }
             }
