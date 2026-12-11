@@ -92,8 +92,10 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                 "آخر شمعة محفوظة: " + (if (it.isClosed) "مغلقة" else "مفتوحة") +
                     " • " + formatTimestamp(it.openTimeEpochMs)
             } ?: "لا توجد شموع محفوظة."
-            lastSuccessText = snapshot.third?.lastSuccessAtEpochMs?.let {
-                "آخر نجاح محفوظ: " + formatTimestamp(it) + " • الحالة: " + snapshot.third.status
+            lastSuccessText = snapshot.third?.let { status ->
+                status.lastSuccessAtEpochMs?.let {
+                    "آخر نجاح محفوظ: " + formatTimestamp(it) + " • الحالة: " + status.status
+                }
             } ?: "لا يوجد تحديث ناجح محفوظ."
         } catch (_: Exception) {
             storageReadFailed = true
@@ -162,8 +164,10 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                                                 "آخر شمعة محفوظة: " + (if (it.isClosed) "مغلقة" else "مفتوحة") +
                                                     " • " + formatTimestamp(it.openTimeEpochMs)
                                             } ?: "لا توجد شموع محفوظة."
-                                            lastSuccessText = saved.second?.lastSuccessAtEpochMs?.let {
-                                                "آخر نجاح محفوظ: " + formatTimestamp(it) + " • الحالة: " + saved.second.status
+                                            lastSuccessText = saved.second?.let { status ->
+                                                status.lastSuccessAtEpochMs?.let {
+                                                    "آخر نجاح محفوظ: " + formatTimestamp(it) + " • الحالة: " + status.status
+                                                }
                                             } ?: "لا يوجد تحديث ناجح محفوظ."
                                             val newest = result.candles.maxByOrNull { it.openTimeEpochMs }
                                             marketMessage = "تم استلام ${result.candles.size} شمعة وحفظها محلياً. " +
