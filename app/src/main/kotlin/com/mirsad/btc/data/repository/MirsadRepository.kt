@@ -73,6 +73,12 @@ class MirsadRepository(
         if (candles.isNotEmpty()) dao.upsertCandles(candles)
     }
 
+    suspend fun importMarketCandles(csv: String): CandleCsvImportResult {
+        val result = MarketCandleCsvImporter.parse(csv)
+        if (result.candles.isNotEmpty()) dao.upsertCandles(result.candles)
+        return result
+    }
+
     suspend fun recentMarketCandles(
         symbol: String,
         interval: String,
