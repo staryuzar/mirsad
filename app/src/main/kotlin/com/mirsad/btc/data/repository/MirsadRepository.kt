@@ -12,6 +12,8 @@ import com.mirsad.btc.data.local.SystemEventEntity
 import com.mirsad.btc.data.local.VoteAllocationEntity
 import com.mirsad.btc.data.market.MarketDataSource
 import com.mirsad.btc.data.market.MarketFetchResult
+import com.mirsad.btc.data.market.E1MarketIntelligenceSource
+import com.mirsad.btc.data.market.E1FetchResult
 
 /**
  * Local data boundary for MIRSAD.
@@ -84,6 +86,33 @@ class MirsadRepository(
         "$sourceId|$symbol|$interval"
 
     suspend fun saveTradeRecord(record: TradeRecordEntity) = dao.upsertTradeRecord(record)
+
+    suspend fun refreshE1Evidence(
+        source: E1MarketIntelligenceSource,
+        symbol: String = "BTCUSDT"
+    ): E1FetchResult {
+        val result = source.fetch(symbol)
+        saveExternalEvidence(result.evidence)
+        val statusKey = marketStatusKey(source.sourceId, symbol, "E1")
+        val previous = dao.getSourceStatus(statusKey)
+        dao.upsertSourceStatus(
+            MarketSourceStatusEntity(
+                sourceId = statusKey,
+                lastAttemptAtEpochMs = result.receivedAtEpochMs,
+                lastSuccessAtEpochMs = if (result.evidence.isNotEmpty()) result.receivedAtEpochMs else previous?.lastSuccessAtEpochMs,
+                lastCandleOpenTimeEpochMs = null,
+                status = when {
+                    result.evidence.isNotEmpty() && result.failures.isEmpty() -> "SUCCESS"
+                    result.evidence.isNotEmpty() -> "PARTIAL_SUCCESS"
+                    else -> "FAILED"
+                },
+                detail = result.failures.joinToString(" • ").ifBlank {
+                    "تم حفظ ${result.evidence.size} دليل من E1."
+                }
+            )
+        )
+        return result
+    }
 
     suspend fun saveExternalEvidence(items: List<ExternalEvidenceEntity>) {
         if (items.isNotEmpty()) dao.upsertExternalEvidence(items)
