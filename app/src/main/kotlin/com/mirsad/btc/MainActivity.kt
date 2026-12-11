@@ -45,11 +45,11 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-private data class EngineCard(val id: String, val title: String, val purpose: String)
+private data class EngineCard(val id: String, val title: String, val purpose: String, val status: String)
 private val informationEngines = listOf(
-    EngineCard("E1", "استخبارات السوق الخارجية", "المشتقات والأخبار ومؤشر الخوف والطمع"),
-    EngineCard("E2", "الشموع والبنية السعرية", "Trend وSwing وBOS/CHOCH والسيولة وأنماط الشموع"),
-    EngineCard("E3", "المؤشرات الفنية", "Trend والزخم والقوة الاتجاهية والمذبذبات وتدفق الحجم")
+    EngineCard("E1", "استخبارات السوق الخارجية", "المشتقات والأخبار ومؤشر الخوف والطمع", "جمع أولي جزئي؛ لا يصدر تصويتاً"),
+    EngineCard("E2", "الشموع والبنية السعرية", "Trend وSwing وBOS/CHOCH والسيولة وأنماط الشموع", "بانتظار مصدر شموع وسيط موثق وتنفيذ التحليل"),
+    EngineCard("E3", "المؤشرات الفنية", "Trend والزخم والقوة الاتجاهية والمذبذبات وتدفق الحجم", "بانتظار تنفيذ المؤشرات ومطابقة MT5")
 )
 
 class MainActivity : ComponentActivity() {
@@ -518,7 +518,7 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                         Text(engine.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(engine.purpose, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("بانتظار التنفيذ والمواصفات", style = MaterialTheme.typography.labelMedium,
+                        Text(engine.status, style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.tertiary)
                     }
                 }
