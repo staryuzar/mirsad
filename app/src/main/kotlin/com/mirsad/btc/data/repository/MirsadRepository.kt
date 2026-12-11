@@ -121,6 +121,9 @@ class MirsadRepository(
     suspend fun recentExternalEvidence(limit: Int = DEFAULT_HISTORY_LIMIT) =
         dao.getRecentExternalEvidence(limit.coerceAtLeast(1))
 
+    suspend fun recentNewsEvidence(limit: Int = 10) =
+        dao.getRecentNewsEvidence(limit.coerceAtLeast(1))
+
     suspend fun recentTradeRecords(limit: Int = DEFAULT_HISTORY_LIMIT) =
         dao.getRecentTradeRecords(limit.coerceAtLeast(1))
 
