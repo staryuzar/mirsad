@@ -4,6 +4,8 @@ import com.mirsad.btc.data.local.EngineCycleEntity
 import com.mirsad.btc.data.local.EngineVoteEntity
 import com.mirsad.btc.data.local.FinalDecisionEntity
 import com.mirsad.btc.data.local.MirsadDao
+import com.mirsad.btc.data.local.MarketCandleEntity
+import com.mirsad.btc.data.local.MarketSourceStatusEntity
 import com.mirsad.btc.data.local.SystemEventEntity
 import com.mirsad.btc.data.local.VoteAllocationEntity
 
@@ -16,6 +18,21 @@ import com.mirsad.btc.data.local.VoteAllocationEntity
 class MirsadRepository(
     private val dao: MirsadDao
 ) {
+    suspend fun saveMarketCandles(candles: List<MarketCandleEntity>) {
+        if (candles.isNotEmpty()) dao.upsertCandles(candles)
+    }
+
+    suspend fun recentMarketCandles(
+        symbol: String,
+        interval: String,
+        limit: Int = DEFAULT_CANDLE_LIMIT
+    ) = dao.getRecentCandles(symbol, interval, limit.coerceIn(1, MAX_CANDLE_LIMIT))
+
+    suspend fun saveMarketSourceStatus(status: MarketSourceStatusEntity) =
+        dao.upsertSourceStatus(status)
+
+    suspend fun marketSourceStatus(sourceId: String) = dao.getSourceStatus(sourceId)
+
     suspend fun recordCycle(cycle: EngineCycleEntity) = dao.insertCycle(cycle)
 
     suspend fun recordVote(vote: EngineVoteEntity) = dao.insertVote(vote)
@@ -43,5 +60,7 @@ class MirsadRepository(
 
     private companion object {
         const val DEFAULT_HISTORY_LIMIT = 50
+        const val DEFAULT_CANDLE_LIMIT = 300
+        const val MAX_CANDLE_LIMIT = 1000
     }
 }
