@@ -22,7 +22,6 @@ class BinancePublicMarketDataSource : MarketDataSource {
             }
 
             val safeLimit = limit.coerceIn(1, MAX_LIMIT)
-            val receivedAt = System.currentTimeMillis()
             var connection: HttpURLConnection? = null
             try {
                 val url = URL("$BASE_URL/api/v3/klines?symbol=$symbol&interval=$interval&limit=$safeLimit")
@@ -50,7 +49,14 @@ class BinancePublicMarketDataSource : MarketDataSource {
                     )
                 }
 
-                val rows = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+                val responseBody = connection.inputStream.bufferedReader().use { it.readText() }
+                val receivedAt = System.currentTimeMillis()
+                val rows = JSONArray(responseBody)
+                if (rows.length() == 0) {
+                    return@withContext MarketFetchResult.Failure(
+                        sourceId, "EMPTY_RESPONSE", "أعاد المصدر قائمة شموع فارغة."
+                    )
+                }
                 val candles = ArrayList<MarketCandleEntity>(rows.length())
                 for (index in 0 until rows.length()) {
                     val row = rows.getJSONArray(index)
@@ -69,7 +75,8 @@ class BinancePublicMarketDataSource : MarketDataSource {
                     val quoteVolume = row.getString(7)
                     val tradeCount = row.getLong(8)
 
-                    if (closeTime < openTime || openTime <= 0L || !validOhlcv(open, high, low, close, volume)) {
+                    if (closeTime < openTime || openTime <= 0L || tradeCount < 0L ||
+                        !validOhlcv(open, high, low, close, volume, quoteVolume)) {
                         return@withContext MarketFetchResult.Failure(
                             sourceId, "INVALID_CANDLE", "شمعة غير متسقة عند الموضع $index."
                         )
@@ -90,14 +97,17 @@ class BinancePublicMarketDataSource : MarketDataSource {
             }
         }
 
-    private fun validOhlcv(open: String, high: String, low: String, close: String, volume: String): Boolean = try {
+    private fun validOhlcv(
+        open: String, high: String, low: String, close: String, volume: String, quoteVolume: String
+    ): Boolean = try {
         val o = open.toBigDecimal()
         val h = high.toBigDecimal()
         val l = low.toBigDecimal()
         val c = close.toBigDecimal()
         val v = volume.toBigDecimal()
+        val qv = quoteVolume.toBigDecimal()
         o > BigDecimal.ZERO && h >= o && h >= c && l > BigDecimal.ZERO &&
-            l <= o && l <= c && v >= BigDecimal.ZERO
+            l <= o && l <= c && v >= BigDecimal.ZERO && qv >= BigDecimal.ZERO
     } catch (_: NumberFormatException) {
         false
     }
