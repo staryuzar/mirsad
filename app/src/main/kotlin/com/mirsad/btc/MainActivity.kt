@@ -90,7 +90,7 @@ private fun MirsadDashboard(repository: MirsadRepository) {
                     StatusRow("المعمارية", "محلية على الهاتف")
                     StatusRow("قاعدة البيانات", "Room / SQLite")
                     StatusRow(
-                        "الدورات المحفوظة",
+                        "ضمن آخر 50 دورة",
                         when {
                             storageReadFailed -> "تعذرت قراءة السجل"
                             storedCycleCount == null -> "جارٍ تحميل السجل..."
