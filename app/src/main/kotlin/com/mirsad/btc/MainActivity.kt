@@ -201,7 +201,7 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                                         }
                                         is MarketFetchResult.Failure -> {
                                             val status = withContext(Dispatchers.IO) {
-                                                repository.marketSourceStatus(marketDataSource.sourceId)
+                                                repository.marketSourceStatus(marketDataSource.sourceId, "BTCUSDT", "1m")
                                             }
                                             lastSuccessText = status?.lastSuccessAtEpochMs?.let {
                                                 "آخر نجاح محفوظ: " + formatTimestamp(it) + " • الحالة الحالية: " + status.status
