@@ -1,9 +1,6 @@
 name: Android APK
 
 on:
-  push:
-    branches:
-      - android-foundation
   pull_request:
     branches:
       - main
@@ -13,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-apk-${{ github.head_ref || github.ref_name }}
+  group: android-apk-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
