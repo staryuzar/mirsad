@@ -8,6 +8,8 @@ import com.mirsad.btc.data.local.MirsadDao
 import com.mirsad.btc.data.local.MarketCandleEntity
 import com.mirsad.btc.data.local.MarketSourceStatusEntity
 import com.mirsad.btc.data.local.TradeRecordEntity
+import com.mirsad.btc.engine.E2CandleQualityAnalyzer
+import com.mirsad.btc.engine.E2CandleQualityReport
 import com.mirsad.btc.data.local.SystemEventEntity
 import com.mirsad.btc.data.local.VoteAllocationEntity
 import com.mirsad.btc.data.market.MarketDataSource
@@ -77,6 +79,15 @@ class MirsadRepository(
         limit: Int = DEFAULT_CANDLE_LIMIT,
         sourceId: String = BINANCE_SPOT_SOURCE_ID
     ) = dao.getRecentCandles(symbol, interval, sourceId, limit.coerceIn(1, MAX_CANDLE_LIMIT))
+
+    suspend fun e2CandleQuality(
+        symbol: String,
+        interval: String,
+        sourceId: String = BINANCE_SPOT_SOURCE_ID
+    ): E2CandleQualityReport {
+        val candles = recentMarketCandles(symbol, interval, DEFAULT_CANDLE_LIMIT, sourceId)
+        return E2CandleQualityAnalyzer.analyze(candles, symbol, interval, sourceId)
+    }
 
     suspend fun saveMarketSourceStatus(status: MarketSourceStatusEntity) =
         dao.upsertSourceStatus(status)
