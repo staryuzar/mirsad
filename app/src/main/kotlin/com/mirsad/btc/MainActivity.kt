@@ -46,13 +46,10 @@ import java.util.Locale
 import java.util.UUID
 
 private data class EngineCard(val id: String, val title: String, val purpose: String)
-private val engines = listOf(
-    EngineCard("E1", "معلومات السوق", "السياق الخارجي ومصادر البيانات"),
-    EngineCard("E2", "بنية السوق والسعر", "حركة السعر والسيولة"),
-    EngineCard("E3", "التحليل الفني", "المؤشرات والزخم والتذبذب"),
-    EngineCard("E4", "سلامة الأدلة", "جودة البيانات وحداثتها واتساقها"),
-    EngineCard("E5", "الأطر الزمنية", "السياق متعدد الأطر"),
-    EngineCard("E6", "متابعة التنفيذ", "متابعة الصفقات المسجلة محلياً")
+private val informationEngines = listOf(
+    EngineCard("E1", "استخبارات السوق الخارجية", "المشتقات والأخبار ومؤشر الخوف والطمع"),
+    EngineCard("E2", "الشموع والبنية السعرية", "Trend وSwing وBOS/CHOCH والسيولة وأنماط الشموع"),
+    EngineCard("E3", "المؤشرات الفنية", "Trend والزخم والقوة الاتجاهية والمذبذبات وتدفق الحجم")
 )
 
 class MainActivity : ComponentActivity() {
@@ -507,12 +504,12 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
             }
         }
         item {
-            Text("محركات التحليل", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("محركات المعلومات", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(2.dp))
-            Text("هذه بطاقات تعريفية فقط. لن يصدر التطبيق توصيات أو إشارات قبل تنفيذ قواعد كل محرك واعتمادها.",
+            Text("وفق خارطة مرصاد، محركات المعلومات هي E1 وE2 وE3 فقط. لا تصدر الشاشة أصواتاً أو توصيات بعد.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        items(engines) { engine ->
+        items(informationEngines) { engine ->
             Card(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -530,9 +527,18 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
         item {
             Card {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("منسّق القرار", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text("غير مفعّل. لم تُحدد أوزان المحركات أو عتبات القرار أو حدود المخاطر في هذا الهيكل الأولي.")
-                    Text("سيظل ABSTENTION منفصلاً عن UNALLOCATED عند تنفيذ المنسّق.")
+                    Text("Decision Coordinator", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("طبقة تجميع وتحقق ونشر لمخرجات E1/E2/E3، وليست محرك معلومات رابعاً. لم تُنفذ بعد.")
+                    Text("ستبقى BUY وSELL وNEUTRAL وABSTENTION وUNALLOCATED فئات منفصلة، دون إعادة توزيع.")
+                }
+            }
+        }
+        item {
+            Card {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("المستهلكون اللاحقون E4–E7", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("تستقبل السياق المنشور من المنسق. لا يعيد أي مستهلك بناء الأدلة الخام من مصادر موازية.")
+                    Text("هذه الوحدات خارج نطاق تطوير محركات المعلومات، وتبقى غير مفعلة في النسخة الحالية.")
                 }
             }
         }
