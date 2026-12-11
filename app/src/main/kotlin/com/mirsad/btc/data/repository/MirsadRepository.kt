@@ -6,6 +6,7 @@ import com.mirsad.btc.data.local.FinalDecisionEntity
 import com.mirsad.btc.data.local.MirsadDao
 import com.mirsad.btc.data.local.MarketCandleEntity
 import com.mirsad.btc.data.local.MarketSourceStatusEntity
+import com.mirsad.btc.data.local.TradeRecordEntity
 import com.mirsad.btc.data.local.SystemEventEntity
 import com.mirsad.btc.data.local.VoteAllocationEntity
 import com.mirsad.btc.data.market.MarketDataSource
@@ -73,6 +74,13 @@ class MirsadRepository(
         dao.upsertSourceStatus(status)
 
     suspend fun marketSourceStatus(sourceId: String) = dao.getSourceStatus(sourceId)
+
+    suspend fun saveTradeRecord(record: TradeRecordEntity) = dao.upsertTradeRecord(record)
+
+    suspend fun recentTradeRecords(limit: Int = DEFAULT_HISTORY_LIMIT) =
+        dao.getRecentTradeRecords(limit.coerceAtLeast(1))
+
+    suspend fun openTradeRecords() = dao.getOpenTradeRecords()
 
     suspend fun recordCycle(cycle: EngineCycleEntity) = dao.insertCycle(cycle)
 
