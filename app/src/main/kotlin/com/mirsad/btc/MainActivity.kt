@@ -1,6 +1,8 @@
 package com.mirsad.btc
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +22,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -80,6 +84,8 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
     var e1Loading by remember { mutableStateOf(false) }
     var e1Message by remember { mutableStateOf("لم تُجمع أدلة E1 بعد.") }
     var e1Evidence by remember { mutableStateOf(listOf<ExternalEvidenceEntity>()) }
+    var e1News by remember { mutableStateOf(listOf<ExternalEvidenceEntity>()) }
+    val context = LocalContext.current
     var tradeSymbol by remember { mutableStateOf("BTCUSDT") }
     var tradeSide by remember { mutableStateOf("BUY") }
     var tradeQuantity by remember { mutableStateOf("") }
@@ -103,6 +109,7 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
             }
             storedCycleCount = snapshot.first
             e1Evidence = withContext(Dispatchers.IO) { repository.recentExternalEvidence(12) }
+            e1News = withContext(Dispatchers.IO) { repository.recentNewsEvidence(20) }
             timeframeSummary = withContext(Dispatchers.IO) {
                 listOf("1m", "5m", "15m", "1h").map { frame ->
                     "$frame: " + repository.recentMarketCandles("BTCUSDT", frame, 300).size + " شمعة محفوظة"
@@ -196,6 +203,7 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                                     e1Evidence = withContext(Dispatchers.IO) {
                                         repository.recentExternalEvidence(12)
                                     }
+                                    e1News = withContext(Dispatchers.IO) { repository.recentNewsEvidence(20) }
                                     e1Message = "حُفظ " + result.evidence.size + " دليل؛ " +
                                         (if (result.failures.isEmpty()) "اكتمل الجمع." else result.failures.joinToString(" • "))
                                 } catch (error: Exception) {
@@ -207,6 +215,36 @@ private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: Mark
                         }
                     ) {
                         Text(if (e1Loading) "جارٍ الجمع..." else "تحديث استخبارات السوق")
+                    }
+                    Text("الأخبار الخام", fontWeight = FontWeight.SemiBold)
+                    Text("العناوين محفوظة كما وردت من الناشر؛ لا يوجد تصنيف آلي للمشاعر أو الأثر، ولا تُحسب إعادة النشر كقصة مستقلة عند العرض.",
+                        style = MaterialTheme.typography.bodySmall)
+                    val newsGroups = e1News.groupBy { it.storyFingerprint ?: it.id }.values.take(6)
+                    if (newsGroups.isEmpty()) {
+                        Text("لا توجد عناوين محفوظة.")
+                    } else {
+                        newsGroups.forEach { copies ->
+                            val story = copies.first()
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(story.valueText, fontWeight = FontWeight.Medium)
+                                Text(
+                                    "الناشرون: " + copies.mapNotNull { it.publisher }.distinct().joinToString("، ") +
+                                        (story.publishedAtEpochMs?.let { " • " + formatTimestamp(it) } ?: " • وقت النشر غير متوفر"),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                story.articleUrl?.let { url ->
+                                    TextButton(onClick = {
+                                        try {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                        } catch (_: Exception) {
+                                            e1Message = "تعذر فتح رابط الخبر على هذا الجهاز."
+                                        }
+                                    }) {
+                                        Text("فتح الخبر لدى الناشر")
+                                    }
+                                }
+                            }
+                        }
                     }
                     Text("تُنسب قراءة الخوف والطمع إلى Alternative.me. لا يحول E1 هذه البيانات إلى تصويت بعد.",
                         style = MaterialTheme.typography.labelSmall,
