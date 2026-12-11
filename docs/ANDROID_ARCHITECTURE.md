@@ -23,10 +23,10 @@
 ## التخزين المحلي
 MirsadDatabase.kt يتضمن:
 - engine_cycles وengine_votes وvote_allocations وfinal_decisions وsystem_events.
-- market_candles وmarket_source_status، مع مسار استيراد CSV موسوم USER_CSV_IMPORT.
+- market_candles وmarket_source_status؛ مفتاح الشمعة يضم sourceId، مع مسار استيراد CSV موسوم USER_CSV_IMPORT.
 - trade_records.
 - external_evidence لأدلة E1 الخام مع المصدر والمنصة والوحدة ووقت المصدر ووقت الاستلام والحمولة الخام.
-- ترحيلات Room صريحة من الإصدارات 1 إلى 5؛ لا تستخدم destructive migration.
+- ترحيلات Room صريحة من الإصدارات 1 إلى 6؛ يتضمن مفتاح الشمعة مصدر البيانات حتى لا تستبدل شموع Spot شموع ملف المستخدم أو مصدر وسيط آخر.
 
 ## مصادر البيانات الحالية
 - Binance Spot Public: شموع BTCUSDT على 1m و5m و15m و1h، وتُحفظ محلياً. هذه أسعار Spot وليست سعر CFD أو التنفيذ لدى Headway.
