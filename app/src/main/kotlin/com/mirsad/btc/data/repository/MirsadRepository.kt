@@ -82,6 +82,9 @@ class MirsadRepository(
 
     suspend fun openTradeRecords() = dao.getOpenTradeRecords()
 
+    suspend fun closeTradeRecord(id: String, exitPrice: String, closedAtEpochMs: Long) =
+        dao.closeTradeRecord(id, exitPrice, closedAtEpochMs)
+
     suspend fun recordCycle(cycle: EngineCycleEntity) = dao.insertCycle(cycle)
 
     suspend fun recordVote(vote: EngineVoteEntity) = dao.insertVote(vote)
