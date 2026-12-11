@@ -152,7 +152,7 @@ data class TradeRecordEntity(
 
 @Entity(
     tableName = "external_evidence",
-    indices = [Index(value = ["engineId", "category", "sourceTimestampEpochMs"])]
+    indices = [Index(value = ["engineId", "category", "sourceTimestampEpochMs"]), Index(value = ["storyFingerprint"])]
 )
 data class ExternalEvidenceEntity(
     @PrimaryKey val id: String,
