@@ -30,6 +30,7 @@ class MirsadRepository(
         val attemptedAt = System.currentTimeMillis()
         val statusKey = marketStatusKey(source.sourceId, symbol, interval)
         val previous = dao.getSourceStatus(statusKey)
+            ?: if (interval == "1m") dao.getSourceStatus(source.sourceId) else null
         val result = source.fetchCandles(symbol, interval, limit)
         when (result) {
             is MarketFetchResult.Success -> {
@@ -76,6 +77,7 @@ class MirsadRepository(
 
     suspend fun marketSourceStatus(sourceId: String, symbol: String = "BTCUSDT", interval: String = "1m") =
         dao.getSourceStatus(marketStatusKey(sourceId, symbol, interval))
+            ?: if (interval == "1m") dao.getSourceStatus(sourceId) else null
 
     private fun marketStatusKey(sourceId: String, symbol: String, interval: String) =
         "$sourceId|$symbol|$interval"
