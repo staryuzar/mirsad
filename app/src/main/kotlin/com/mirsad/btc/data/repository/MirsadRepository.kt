@@ -28,14 +28,15 @@ class MirsadRepository(
         limit: Int = DEFAULT_CANDLE_LIMIT
     ): MarketFetchResult {
         val attemptedAt = System.currentTimeMillis()
-        val previous = dao.getSourceStatus(source.sourceId)
+        val statusKey = marketStatusKey(source.sourceId, symbol, interval)
+        val previous = dao.getSourceStatus(statusKey)
         val result = source.fetchCandles(symbol, interval, limit)
         when (result) {
             is MarketFetchResult.Success -> {
                 dao.upsertCandles(result.candles)
                 dao.upsertSourceStatus(
                     MarketSourceStatusEntity(
-                        sourceId = source.sourceId,
+                        sourceId = statusKey,
                         lastAttemptAtEpochMs = attemptedAt,
                         lastSuccessAtEpochMs = result.receivedAtEpochMs,
                         lastCandleOpenTimeEpochMs = result.candles.maxOfOrNull { it.openTimeEpochMs },
@@ -73,7 +74,11 @@ class MirsadRepository(
     suspend fun saveMarketSourceStatus(status: MarketSourceStatusEntity) =
         dao.upsertSourceStatus(status)
 
-    suspend fun marketSourceStatus(sourceId: String) = dao.getSourceStatus(sourceId)
+    suspend fun marketSourceStatus(sourceId: String, symbol: String = "BTCUSDT", interval: String = "1m") =
+        dao.getSourceStatus(marketStatusKey(sourceId, symbol, interval))
+
+    private fun marketStatusKey(sourceId: String, symbol: String, interval: String) =
+        "$sourceId|$symbol|$interval"
 
     suspend fun saveTradeRecord(record: TradeRecordEntity) = dao.upsertTradeRecord(record)
 
