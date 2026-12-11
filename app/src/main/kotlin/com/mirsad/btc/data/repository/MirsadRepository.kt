@@ -1,6 +1,7 @@
 package com.mirsad.btc.data.repository
 
 import com.mirsad.btc.data.local.EngineCycleEntity
+import com.mirsad.btc.data.local.ExternalEvidenceEntity
 import com.mirsad.btc.data.local.EngineVoteEntity
 import com.mirsad.btc.data.local.FinalDecisionEntity
 import com.mirsad.btc.data.local.MirsadDao
@@ -83,6 +84,13 @@ class MirsadRepository(
         "$sourceId|$symbol|$interval"
 
     suspend fun saveTradeRecord(record: TradeRecordEntity) = dao.upsertTradeRecord(record)
+
+    suspend fun saveExternalEvidence(items: List<ExternalEvidenceEntity>) {
+        if (items.isNotEmpty()) dao.upsertExternalEvidence(items)
+    }
+
+    suspend fun recentExternalEvidence(limit: Int = DEFAULT_HISTORY_LIMIT) =
+        dao.getRecentExternalEvidence(limit.coerceAtLeast(1))
 
     suspend fun recentTradeRecords(limit: Int = DEFAULT_HISTORY_LIMIT) =
         dao.getRecentTradeRecords(limit.coerceAtLeast(1))
