@@ -131,6 +131,25 @@ data class MarketSourceStatusEntity(
     val detail: String?
 )
 
+@Entity(tableName = "trade_records", indices = [Index(value = ["status", "openedAtEpochMs"])])
+data class TradeRecordEntity(
+    @PrimaryKey val id: String,
+    val symbol: String,
+    // User-entered side label; the app does not infer or recommend a direction.
+    val side: String,
+    val quantityText: String,
+    val entryPriceText: String,
+    val exitPriceText: String?,
+    val openedAtEpochMs: Long,
+    val closedAtEpochMs: Long?,
+    // OPEN or CLOSED are record states, not trading instructions.
+    val status: String,
+    val brokerLabel: String?,
+    val notes: String?,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long
+)
+
 @Dao
 interface MirsadDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -138,6 +157,15 @@ interface MirsadDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSourceStatus(status: MarketSourceStatusEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTradeRecord(record: TradeRecordEntity)
+
+    @Query("SELECT * FROM trade_records ORDER BY openedAtEpochMs DESC LIMIT :limit")
+    suspend fun getRecentTradeRecords(limit: Int): List<TradeRecordEntity>
+
+    @Query("SELECT * FROM trade_records WHERE status = 'OPEN' ORDER BY openedAtEpochMs DESC")
+    suspend fun getOpenTradeRecords(): List<TradeRecordEntity>
 
     @Query("SELECT * FROM market_candles WHERE symbol = :symbol AND interval = :interval ORDER BY openTimeEpochMs DESC LIMIT :limit")
     suspend fun getRecentCandles(symbol: String, interval: String, limit: Int): List<MarketCandleEntity>
@@ -184,15 +212,42 @@ interface MirsadDao {
         FinalDecisionEntity::class,
         SystemEventEntity::class,
         MarketCandleEntity::class,
-        MarketSourceStatusEntity::class
+        MarketSourceStatusEntity::class,
+        TradeRecordEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class MirsadDatabase : RoomDatabase() {
     abstract fun mirsadDao(): MirsadDao
 
     companion object {
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS trade_records (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        symbol TEXT NOT NULL,
+                        side TEXT NOT NULL,
+                        quantityText TEXT NOT NULL,
+                        entryPriceText TEXT NOT NULL,
+                        exitPriceText TEXT,
+                        openedAtEpochMs INTEGER NOT NULL,
+                        closedAtEpochMs INTEGER,
+                        status TEXT NOT NULL,
+                        brokerLabel TEXT,
+                        notes TEXT,
+                        createdAtEpochMs INTEGER NOT NULL,
+                        updatedAtEpochMs INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                database.execSQL("""
+                    CREATE INDEX IF NOT EXISTS index_trade_records_status_openedAtEpochMs
+                    ON trade_records(status, openedAtEpochMs)
+                """.trimIndent())
+            }
+        }
+
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("""
