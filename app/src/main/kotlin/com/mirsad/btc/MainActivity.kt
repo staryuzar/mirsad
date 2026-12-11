@@ -15,11 +15,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mirsad.btc.data.repository.MirsadRepository
+import com.mirsad.btc.data.market.MarketDataSource
+import com.mirsad.btc.data.market.MarketFetchResult
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -49,7 +55,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    MirsadDashboard(repository)
+                    MirsadDashboard(repository, (application as MirsadApplication).marketDataSource)
                 }
             }
         }
@@ -57,9 +63,13 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MirsadDashboard(repository: MirsadRepository) {
+private fun MirsadDashboard(repository: MirsadRepository, marketDataSource: MarketDataSource) {
     var storedCycleCount by remember { mutableStateOf<Int?>(null) }
     var storageReadFailed by remember { mutableStateOf(false) }
+    var marketLoading by remember { mutableStateOf(false) }
+    var marketMessage by remember { mutableStateOf("لم يتم جلب بيانات السوق بعد.") }
+    var latestPrice by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(repository) {
         try {
@@ -98,6 +108,46 @@ private fun MirsadDashboard(repository: MirsadRepository) {
                         }
                     )
                     StatusRow("التداول", "غير مفعّل؛ لا توجد أوامر آلية")
+                }
+            }
+        }
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("بيانات BTC العامة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("المصدر: Binance Spot Public • BTCUSDT • إطار 1m",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(latestPrice?.let { "آخر إغلاق مستلم: $it USDT" } ?: "لا يوجد سعر محفوظ في هذه الجلسة.")
+                    Text(marketMessage, style = MaterialTheme.typography.bodySmall)
+                    Button(
+                        enabled = !marketLoading,
+                        onClick = {
+                            scope.launch {
+                                marketLoading = true
+                                marketMessage = "جارٍ الاتصال بمصدر البيانات..."
+                                try {
+                                    when (val result = repository.refreshMarketCandles(marketDataSource)) {
+                                        is MarketFetchResult.Success -> {
+                                            val newest = result.candles.maxByOrNull { it.openTimeEpochMs }
+                                            latestPrice = newest?.close
+                                            marketMessage = "تم استلام ${result.candles.size} شمعة. الشمعة الأحدث ${if (newest?.isClosed == true) "مغلقة" else "مفتوحة"}."
+                                        }
+                                        is MarketFetchResult.Failure -> {
+                                            marketMessage = "تعذر التحديث: ${result.category} — ${result.detail}"
+                                        }
+                                    }
+                                } catch (error: Exception) {
+                                    marketMessage = "تعذر حفظ البيانات محلياً: ${error.message ?: "خطأ غير معروف"}"
+                                } finally {
+                                    marketLoading = false
+                                }
+                            }
+                        }
+                    ) {
+                        Text(if (marketLoading) "جارٍ التحديث..." else "تحديث بيانات BTC")
+                    }
+                    Text("بيانات تحليلية فقط؛ لا تصدر إشارة ولا تنفذ صفقة.",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
