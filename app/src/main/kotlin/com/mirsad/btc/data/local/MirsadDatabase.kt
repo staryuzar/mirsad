@@ -10,6 +10,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Entity(tableName = "engine_cycles")
 data class EngineCycleEntity(
@@ -189,4 +191,44 @@ interface MirsadDao {
 )
 abstract class MirsadDatabase : RoomDatabase() {
     abstract fun mirsadDao(): MirsadDao
+
+    companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS market_candles (
+                        symbol TEXT NOT NULL,
+                        `interval` TEXT NOT NULL,
+                        openTimeEpochMs INTEGER NOT NULL,
+                        closeTimeEpochMs INTEGER NOT NULL,
+                        open TEXT NOT NULL,
+                        high TEXT NOT NULL,
+                        low TEXT NOT NULL,
+                        close TEXT NOT NULL,
+                        baseVolume TEXT NOT NULL,
+                        quoteVolume TEXT,
+                        tradeCount INTEGER,
+                        sourceId TEXT NOT NULL,
+                        receivedAtEpochMs INTEGER NOT NULL,
+                        isClosed INTEGER NOT NULL,
+                        PRIMARY KEY(symbol, `interval`, openTimeEpochMs)
+                    )
+                """.trimIndent())
+                database.execSQL("""
+                    CREATE INDEX IF NOT EXISTS index_market_candles_symbol_interval_openTimeEpochMs
+                    ON market_candles(symbol, `interval`, openTimeEpochMs)
+                """.trimIndent())
+                database.execSQL("""
+                    CREATE TABLE IF NOT EXISTS market_source_status (
+                        sourceId TEXT NOT NULL PRIMARY KEY,
+                        lastAttemptAtEpochMs INTEGER,
+                        lastSuccessAtEpochMs INTEGER,
+                        lastCandleOpenTimeEpochMs INTEGER,
+                        status TEXT NOT NULL,
+                        detail TEXT
+                    )
+                """.trimIndent())
+            }
+        }
+    }
 }
