@@ -48,7 +48,7 @@ class MirsadRepository(
             is MarketFetchResult.Failure -> {
                 dao.upsertSourceStatus(
                     MarketSourceStatusEntity(
-                        sourceId = source.sourceId,
+                        sourceId = statusKey,
                         lastAttemptAtEpochMs = attemptedAt,
                         lastSuccessAtEpochMs = previous?.lastSuccessAtEpochMs,
                         lastCandleOpenTimeEpochMs = previous?.lastCandleOpenTimeEpochMs,
